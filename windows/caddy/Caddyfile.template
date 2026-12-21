@@ -18,7 +18,7 @@
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		# No script-src on purpose: index.html carries an inline theme script and Vite's inline import map,
 		# whose hashes change with every build and can't be pinned here.
-		Content-Security-Policy "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'"
+		Content-Security-Policy "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; connect-src 'self'"
 		Permissions-Policy "camera=(), microphone=(), geolocation=()"
 		-Server
 	}

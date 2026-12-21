@@ -72,7 +72,7 @@ Describe 'Expand-ConduitTemplate' {
 Describe 'WinSW service templates' {
     BeforeAll {
         $values = [ordered]@{
-            ROOT = 'C:\EvE-Conduit'; ROOT_FWD = 'C:/EvE-Conduit'; CACHE_PORT = 6380
+            ROOT = 'C:\EvE-Conduit'; ROOT_FWD = 'C:/EvE-Conduit'; CACHE_PORT = 6380; CACHE_PASSWORD = 'Pw123'
             DB_DEPEND = "`r`n  <depend>conduit-postgres</depend>"
         }
         $templates = Get-ChildItem (Join-Path (Split-Path $PSScriptRoot -Parent) 'winsw') -Filter *.xml
@@ -95,6 +95,7 @@ Describe 'WinSW service templates' {
         [xml]$xml = Expand-ConduitTemplate -Text (Get-Content (Join-Path (Join-Path (Split-Path $PSScriptRoot -Parent) 'winsw') 'conduit-garnet.xml') -Raw) -Values $values
         $xml.service.arguments | Should -Match '--lua'
         $xml.service.arguments | Should -Match '--port 6380 '
+        $xml.service.arguments | Should -Match '--auth Password --password Pw123$'
         ($xml.service.env | Where-Object name -eq 'DOTNET_ROOT').value | Should -Be 'C:\EvE-Conduit\bin\dotnet'
     }
     It 'runs the databases from the install folder with a clean stop command' {

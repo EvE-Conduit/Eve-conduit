@@ -14,8 +14,10 @@ const proxy = Object.fromEntries(["/api", "/sso", "/static", "/django-admin"].ma
  * A Content-Security-Policy <meta> with script-src for the built index.html: scripts only from this site (the app,
  * /sdk/ and the plugin bundles under /static/) plus the page's own inline scripts (the theme script and the import
  * map), pinned by their hashes. Any other inline script or event handler is refused, so a slip that lets HTML into
- * the page can't run code. The web server's header sets the rest (frame-ancestors etc.); a meta tag can't.
- * Only for builds: the dev server injects its own inline scripts.
+ * the page can't run code. connect-src 'self': the app only ever calls its own API, so a script that did get in
+ * couldn't send what it reads anywhere else that way. The web server's header sets the rest (frame-ancestors etc.);
+ * a meta tag can't. Only for builds: the dev server injects its own inline scripts.
+ * No img-src: admins may use a logo or landing image from any https:// address, and Discord avatars come from its CDN.
  */
 export function inlineScriptCsp(): Plugin {
   return {
@@ -27,7 +29,7 @@ export function inlineScriptCsp(): Plugin {
         const hashes = [...html.matchAll(/<script\b(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi)].map(
           (m) => `'sha256-${createHash("sha256").update(m[1]!, "utf8").digest("base64")}'`,
         );
-        const policy = ["script-src 'self'", ...hashes].join(" ") + "; object-src 'none'; base-uri 'self'";
+        const policy = ["script-src 'self'", ...hashes].join(" ") + "; connect-src 'self'; object-src 'none'; base-uri 'self'";
         return [{ tag: "meta", attrs: { "http-equiv": "Content-Security-Policy", content: policy }, injectTo: "head-prepend" }];
       },
     },

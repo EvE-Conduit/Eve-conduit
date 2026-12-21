@@ -1,3 +1,5 @@
+import importlib
+import logging
 import os
 
 from celery import Celery
@@ -8,6 +10,28 @@ os.environ.setdefault("DJANGO_SETTINGS_MODULE", "conduit.settings")
 app = Celery("conduit")
 app.config_from_object("django.conf:settings", namespace="CELERY")
 app.autodiscover_tasks()
+
+log = logging.getLogger(__name__)
+
+
+@app.task(name="conduit.plugins.run_periodic", ignore_result=True)
+def run_plugin_periodic(plugin_id, task, args=(), kwargs=None, options=None):
+    """Beat runs every plugin job through here: start the plugin's task, unless the plugin is switched off."""
+    from conduit.plugins.services import is_enabled
+
+    if not is_enabled(plugin_id):
+        log.debug("Skipped %s: plugin %s is switched off", task, plugin_id)
+        return "disabled"
+    if task not in app.tasks:
+        try:  # not imported in this process yet
+            importlib.import_module(task.rpartition(".")[0])
+        except ImportError:
+            pass
+    if task in app.tasks:
+        app.tasks[task].apply_async(args=list(args or ()), kwargs=kwargs or {}, **(options or {}))
+    else:  # known to another worker only
+        app.send_task(task, args=list(args or ()), kwargs=kwargs or {}, **(options or {}))
+    return "started"
 
 
 @after_setup_logger.connect

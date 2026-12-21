@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import logging
 import random
+import uuid
 from collections import defaultdict
 from datetime import timedelta
 
 from celery import shared_task
+from django.core.cache import cache
 from django.utils import timezone
 
 from conduit import sync_queue
@@ -26,6 +28,10 @@ SYNC_FAILED_AFTER = 3
 RETRY_SPREAD = 60
 #: Seconds before the same character can be refreshed by hand again.
 REFRESH_COOLDOWN = 60
+#: One sync of a character's section at a time: a second one queued meanwhile (a manual refresh, a retry) is
+#: skipped, since both would write the same rows. Held at most this many seconds if a worker dies mid-sync.
+SYNC_LOCK = "sheet:sync-lock:{owner}:{section}"
+SYNC_LOCK_TTL = 30 * 60
 
 
 @shared_task
@@ -62,6 +68,19 @@ def schedule_syncs() -> int:
 
 @shared_task(bind=True, max_retries=3)
 def sync_section(self, character_id: int, section_key: str) -> str:
+    lock = SYNC_LOCK.format(owner=character_id, section=section_key)
+    holder = uuid.uuid4().hex
+    if not cache.add(lock, holder, SYNC_LOCK_TTL):
+        log.debug("Sync %s for character %s is already running; skipped", section_key, character_id)
+        return "busy"
+    try:
+        return _sync_section(self, character_id, section_key)
+    finally:
+        if cache.get(lock) == holder:
+            cache.delete(lock)
+
+
+def _sync_section(self, character_id: int, section_key: str) -> str:
     from conduit.accounts.models import Character
 
     section = registry.SECTIONS[section_key]

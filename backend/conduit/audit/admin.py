@@ -15,6 +15,9 @@ class AuditEventAdmin(admin.ModelAdmin):
     def has_add_permission(self, request):
         return False
 
+    def has_delete_permission(self, request, obj=None):
+        return False  # the logs are the record of what admins did; purge_logs trims them by age
+
 
 @admin.register(ServiceLog)
 class ServiceLogAdmin(admin.ModelAdmin):
@@ -28,6 +31,9 @@ class ServiceLogAdmin(admin.ModelAdmin):
     def has_add_permission(self, request):
         return False
 
+    def has_delete_permission(self, request, obj=None):
+        return False  # the logs are the record of what admins did; purge_logs trims them by age
+
 
 @admin.register(SnoopEvent)
 class SnoopEventAdmin(admin.ModelAdmin):
@@ -40,3 +46,6 @@ class SnoopEventAdmin(admin.ModelAdmin):
 
     def has_add_permission(self, request):
         return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False  # the logs are the record of what admins did; purge_logs trims them by age

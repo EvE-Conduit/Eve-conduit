@@ -23,7 +23,7 @@ from conduit.schemas import EntityOut, StateBrief, alliance_out, character_brief
 
 from . import groups, rules
 from .models import GroupProfile, GroupRequest, State
-from .services import ADMIN_PERMISSIONS, recompute_all_states
+from .services import ADMIN_PERMISSIONS, recompute_all_states, recompute_deferred, self_service_routes
 
 router = Router(tags=["admin"])
 COLOR = r"^#[0-9a-fA-F]{6}$"
@@ -143,17 +143,29 @@ def _save_state(state: State, payload: StateIn) -> State:
     _ensure_entities(payload)
     for field in ("name", "priority", "description", "color", "public"):
         setattr(state, field, getattr(payload, field))
-    try:
-        with transaction.atomic():
-            state.save()
-    except IntegrityError:
-        raise HttpError(400, "Another state already uses that name or priority") from None
-    state.member_characters.set(Character.objects.filter(pk__in=payload.member_characters))
-    state.member_corporations.set(payload.member_corporations)
-    state.member_alliances.set(payload.member_alliances)
-    state.permissions.set(_permissions(payload.permissions))
-    transaction.on_commit(recompute_all_states)
+    perms_before = set(state.permissions.values_list("pk", flat=True)) if state.pk else set()
+    with recompute_deferred():  # one recompute once everything below is saved, never on half of it
+        try:
+            with transaction.atomic():
+                state.save()
+        except IntegrityError:
+            raise HttpError(400, "Another state already uses that name or priority") from None
+        state.member_characters.set(Character.objects.filter(pk__in=payload.member_characters))
+        state.member_corporations.set(payload.member_corporations)
+        state.member_alliances.set(payload.member_alliances)
+        state.permissions.set(_permissions(payload.permissions))
+    if set(state.permissions.values_list("pk", flat=True)) != perms_before:
+        _access_changed(state.users.filter(is_active=True))
     return state
+
+
+def _access_changed(users):
+    """What these users may do changed without their groups or state changing (the permissions of one of those did):
+    tell listeners such as Discord and TeamSpeak, which give roles by permission."""
+    from conduit.events import bus
+
+    for user_id, name in users.values_list("pk", "main_character__name"):
+        bus.emit("user.access_changed", user_id=user_id, user=name or "", summary=f"{name or user_id}: permissions changed")
 
 
 @router.get("/states", response=list[StateOut])
@@ -334,6 +346,8 @@ def _save_group(group: Group, payload: GroupIn, actor) -> Group:
     problem = _admin_permission_problem(payload, join_mode)
     if problem:
         raise HttpError(400, problem)
+    routes_before = set(self_service_routes())
+    perms_before = set(group.permissions.values_list("pk", flat=True)) if group.pk else set()
     group.name = payload.name
     try:
         with transaction.atomic():
@@ -352,6 +366,12 @@ def _save_group(group: Group, payload: GroupIn, actor) -> Group:
     profile.leaders.set(User.objects.filter(pk__in=payload.leaders))
     profile.leader_groups.set(Group.objects.filter(pk__in=payload.leader_groups))
     group.permissions.set(_permissions(payload.permissions))
+    if set(group.permissions.values_list("pk", flat=True)) != perms_before:
+        _access_changed(group.user_set.filter(is_active=True))
+    opened = sorted(set(self_service_routes()) - routes_before)
+    if opened:
+        raise HttpError(400, "Anyone could then join their way into site permissions: " + ", ".join(opened) + ". A group "
+                             "that leads (or feeds the rules of) a group giving site permissions must not be open to join.")
     if profile.auto:
         from .tasks import update_smart_groups
 
@@ -387,6 +407,10 @@ def delete_group(request, group_id: int):
     group = get_object_or_404(Group, pk=group_id)
     _refuse_admin_group_change(request.user, group)
     record("group.deleted", f"deleted group {group.name}", request=request, target=group)
+    # Members leave one by one first: each is audited and announced (group.left), so Discord, TeamSpeak and the rest
+    # take away what the group gave at once instead of at their next full sync.
+    for user in list(group.user_set.all()):
+        groups.remove_member(user, group, "state", request=request, note="group deleted")
     group.delete()
     return {"ok": True}
 
@@ -395,7 +419,7 @@ def delete_group(request, group_id: int):
 @require_perm("site.manage_access")
 def add_member(request, group_id: int, user_id: int):
     group = get_object_or_404(Group, pk=group_id)
-    user = get_object_or_404(User, pk=user_id)
+    user = get_object_or_404(User, pk=user_id, is_active=True)
     profile = getattr(group, "profile", None)
     if profile and profile.auto:
         raise HttpError(400, "Membership of a smart group is managed by its rules")
@@ -575,6 +599,14 @@ def list_members(request, q: str = "", state: int | None = None):
         qs = qs.filter(Q(characters__name__icontains=q) | Q(main_character__corporation__name__icontains=q)).distinct()
     if state:
         qs = qs.filter(state_id=state)
+    # Hidden groups only to those who may see them anywhere else: their members, leaders and access managers.
+    hidden = set(GroupProfile.objects.filter(hidden=True).values_list("group_id", flat=True))
+    if hidden and not request.user.has_perm("site.manage_access"):
+        hidden -= set(request.user.groups.values_list("pk", flat=True))
+        hidden -= set(GroupProfile.objects.filter(Q(leaders=request.user) | Q(leader_groups__in=request.user.groups.all()))
+                      .values_list("group_id", flat=True))
+    else:
+        hidden = set()
     return [
         {
             "id": u.pk,
@@ -582,7 +614,7 @@ def list_members(request, q: str = "", state: int | None = None):
             "main": character_brief(u.main_character),
             "state": {"id": u.state.pk, "name": u.state.name, "color": u.state.color} if u.state else None,
             "character_count": u.character_count,
-            "groups": [g.name for g in u.groups.all()],
+            "groups": [g.name for g in u.groups.all() if g.pk not in hidden],
             "is_admin": u.is_superuser,
             "last_login": u.last_login.isoformat() if u.last_login else None,
         }

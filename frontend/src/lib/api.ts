@@ -1,8 +1,14 @@
 /** Small fetch wrapper for the EvE Conduit API: JSON in/out, CSRF header, readable errors. */
 
 export class ApiError extends Error {
-  constructor(public status: number, message: string, public body?: unknown) {
+  // Plain fields rather than constructor parameter properties, so Node can run this file as it is (frontend/tests).
+  status: number;
+  body?: unknown;
+
+  constructor(status: number, message: string, body?: unknown) {
     super(message);
+    this.status = status;
+    this.body = body;
   }
 
   /** The site is in maintenance mode (503 with {maintenance: true}). */
@@ -32,7 +38,25 @@ function messageFrom(body: unknown, status: number): string {
   return `Request failed (${status})`;
 }
 
+/**
+ * True for an address the browser would take somewhere other than where it reads: a "." or ".." part (also written
+ * %2e or %2F, as a crafted link's id can be), a backslash, or "//" at the start (another site). Pages build addresses
+ * from what's in the address bar, so a link could otherwise send a page's request to another API path.
+ */
+export function unsafePath(path: string): boolean {
+  const p = path.split(/[?#]/, 1)[0]!;
+  if (p.includes("\\") || p.startsWith("//")) return true;
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(p);
+  } catch {
+    return true; // a broken %-escape; nothing we build has one
+  }
+  return decoded.includes("\\") || decoded.split("/").some((part) => part === "." || part === "..");
+}
+
 export async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  if (unsafePath(path)) throw new ApiError(400, "That address isn't valid");
   const res = await fetch(path.startsWith("/") ? path : `/api/${path}`, {
     method,
     credentials: "same-origin",

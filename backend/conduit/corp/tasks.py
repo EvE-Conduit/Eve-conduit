@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import random
+import uuid
 from collections import defaultdict
 from datetime import timedelta
 
@@ -26,6 +27,10 @@ REFUSED = {401, 403}
 RETRY_SPREAD = 60
 #: Seconds before the same corporation can be refreshed by hand again.
 REFRESH_COOLDOWN = 60
+#: One sync of a corporation's section at a time: a second one queued meanwhile (a manual refresh, a retry) is
+#: skipped, since both would write the same rows. Held at most this many seconds if a worker dies mid-sync.
+SYNC_LOCK = "corp:sync-lock:{owner}:{section}"
+SYNC_LOCK_TTL = 30 * 60
 # Every refusal counts against the app's ESI error limit. Stop after a few in one run, and don't ask again as a
 # member ESI just refused for a while (their roles or corporation here are out of date).
 MAX_REFUSALS = 3
@@ -92,6 +97,19 @@ def schedule_syncs() -> int:
 
 @shared_task(bind=True, max_retries=3)
 def sync_section(self, corporation_id: int, section_key: str) -> str:
+    lock = SYNC_LOCK.format(owner=corporation_id, section=section_key)
+    holder = uuid.uuid4().hex
+    if not cache.add(lock, holder, SYNC_LOCK_TTL):
+        log.debug("Sync %s for corporation %s is already running; skipped", section_key, corporation_id)
+        return "busy"
+    try:
+        return _sync_section(self, corporation_id, section_key)
+    finally:
+        if cache.get(lock) == holder:
+            cache.delete(lock)
+
+
+def _sync_section(self, corporation_id: int, section_key: str) -> str:
     from conduit.eve.models import EveCorporation
 
     section = registry.SECTIONS[section_key]

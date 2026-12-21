@@ -49,7 +49,7 @@ function Test-TcpPort {
 function Test-RedisPing {
     <#
     .SYNOPSIS
-    Sends PING over the Redis protocol; True on +PONG. Works for Garnet and Redis.
+    Sends PING over the Redis protocol; True on +PONG, or on the refusal of a server that wants a password (it answers). Works for Garnet and Redis.
     #>
     param([Parameter(Mandatory)][int]$Port, [int]$TimeoutMs = 1500)
     $client = New-Object System.Net.Sockets.TcpClient
@@ -63,7 +63,8 @@ function Test-RedisPing {
         $stream.Write($ping, 0, $ping.Length)
         $buffer = New-Object byte[] 64
         $read = $stream.Read($buffer, 0, $buffer.Length)
-        return ([Text.Encoding]::ASCII.GetString($buffer, 0, $read)).StartsWith('+PONG')
+        $reply = [Text.Encoding]::ASCII.GetString($buffer, 0, $read)
+        return $reply.StartsWith('+PONG') -or $reply.StartsWith('-NOAUTH') -or $reply.StartsWith('-ERR Authentication')
     }
     catch { return $false }
     finally { $client.Close() }

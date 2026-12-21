@@ -154,6 +154,7 @@ fi
 step "Writing .env"
 SECRET_KEY=$(random_token 64 60)
 DB_PASSWORD=$(random_token 32 32)
+REDIS_PASSWORD=$(random_token 48 40)
 TOKEN_KEY=$(openssl rand -base64 32 | tr '+/' '-_')
 umask 077
 {
@@ -162,6 +163,7 @@ umask 077
 # --- Required -----------------------------------------------------------------
 CONDUIT_SECRET_KEY=$SECRET_KEY
 POSTGRES_PASSWORD=$DB_PASSWORD
+REDIS_PASSWORD=$REDIS_PASSWORD
 
 # Public address of the site. CONDUIT_DOMAIN makes Caddy get an HTTPS certificate; empty means plain HTTP on port 80.
 CONDUIT_DOMAIN=$DOMAIN
@@ -230,7 +232,7 @@ Next steps:
   2. Open $SITE_URL. The setup wizard asks for its Client ID and Secret Key and the setup code above.
   3. Sign in with your main character: you become the administrator.
 
-Day to day (in $REPO): docker compose ps | logs -f web | up -d --build (after git pull)
+Day to day (in $REPO): docker compose ps | logs -f web. Update: git pull, docker compose build --pull, docker compose pull --ignore-buildable, docker compose up -d
 DONE
 if [[ $SCHEME == https ]]; then
   echo "HTTPS: Caddy requests the certificate as soon as DNS points $DOMAIN at this server and port 80 is reachable."

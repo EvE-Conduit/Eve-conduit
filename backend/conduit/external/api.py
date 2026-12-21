@@ -7,7 +7,7 @@ from datetime import datetime
 
 from django.contrib.auth.models import Group
 from django.db import transaction
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404
 from django.urls import Resolver404, resolve
@@ -36,7 +36,7 @@ log = logging.getLogger(__name__)
 
 external_api = NinjaAPI(
     title="EvE Conduit external API",
-    version=__version__,
+    version="1",  # the API's own version (this is /api/v1), not the site's: that would help someone match it to known bugs
     description=(
         "For other services. Authenticate with an API key from Administration > API: "
         "`Authorization: Bearer evk_...`. Each API must be switched on by an admin and each route "
@@ -81,7 +81,8 @@ def _user_out(u: User) -> dict:
 
 
 def _users():
-    return User.objects.select_related(
+    # Switched-off accounts (merged into another) aren't members: a bot syncing roles must not see them as live.
+    return User.objects.filter(is_active=True).select_related(
         "main_character__corporation", "main_character__alliance", "state"
     ).prefetch_related("groups", "characters").order_by("pk")
 
@@ -178,7 +179,7 @@ def list_states(request):
             "member_corporations": sorted(c.pk for c in s.member_corporations.all()),
             "member_alliances": sorted(a.pk for a in s.member_alliances.all()),
         }
-        for s in State.objects.annotate(n=Count("users")).prefetch_related(
+        for s in State.objects.annotate(n=Count("users", filter=Q(users__is_active=True))).prefetch_related(
             "member_characters", "member_corporations", "member_alliances"
         )
     ]

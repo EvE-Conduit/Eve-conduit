@@ -5,7 +5,17 @@ Versions follow `MAJOR.MINOR.PATCH`.
 
 ## Unreleased
 
-Fixes from a second full security review before going live.
+Fixes from a second full security review before going live, and from a third full audit (proof tests for every
+finding; each now has a regression test).
+
+**Upgrade notes.**
+- **Redis now gets a password.** New installs get one automatically. On an existing install, Administration → Health
+  says what to do:
+  - Linux: `sudo conduit cache-password`.
+  - Docker: add `REDIS_PASSWORD` to `.env`, then `docker compose up -d`.
+  - Windows: a short manual step, shown on the Health page.
+- **Docker:** update with `git pull`, `docker compose build --pull`, `docker compose pull --ignore-buildable` and
+  `docker compose up -d`. This also fetches fresh base images.
 
 ### Security
 - Signing in as another user now refuses every change in modules (POST, PUT, PATCH, DELETE under `/api/p/`): before,
@@ -20,23 +30,134 @@ Fixes from a second full security review before going live.
   permissions after leaving the alliance. Set Allowed states on such groups.
 - The page now carries a `script-src` policy with the hashes of its own inline scripts, so injected script can't run.
 - Website packages updated (react-router 8.5.5, Vite 8.4.5).
+- **Docker:** a few slow connections could keep every app worker waiting and take the site offline. Caddy now reads
+  each request whole (up to 10 MB, and only so long) before the app sees it, and the app answers with threads.
+- **Redis:** Redis gets a password, and on Docker the database and Redis sit on a network the internet-facing Caddy
+  container can't reach. The app keeps pickled data in Redis, so before this, anyone who could write to Redis (another
+  account on the server) could run code as the app. Health warns while there is no password.
+- **Health warning:** groups anyone may join that lead to site permissions are now flagged. That covers an open group
+  set as the leader group of a group that gives permissions, and an open group that feeds a smart group's rules.
+  Making such a route is refused. A SeAT squad import leaves such groups alone.
+- **Hidden groups:** joins, leaves and requests no longer go to "every event" webhooks. Group requests, which carry
+  the member's message, only go to webhooks that chose them.
+- **Member list:** hidden groups are no longer shown to people who can't otherwise see them.
+- **Group leaders' "add a member" search** only finds people the group's states allow, by their main's name.
+- **Rate limit:** joining, leaving, asking and withdrawing are limited to 20 every 10 minutes per member.
+- **Django:** the minimum version now requires its security releases (5.2.20 or 6.1.4). Linux and Windows updates also
+  bring dependencies up to their newest allowed version, so their security fixes arrive with ours.
+- **API docs:** the website's own API schema and docs (`/api/docs`, `/api/openapi.json`) are only served in
+  development. The external API's docs stay at `/api/v1/docs` and no longer show the site's version.
+- **Website:** it refuses API addresses with `.`, `..` or backslashes in them, so a crafted link can't send a page's
+  request to another part of the API.
+- **CSP:** the page and the bundled proxies send `connect-src 'self'`, so the page only talks to its own site.
+- **Audit logs:** superusers can no longer delete audit, snooper or service log entries in the Django back-office.
+  Logs are only trimmed by age.
+- **CDN or load balancer:** behind one listed in `CONDUIT_TRUSTED_PROXIES`, each visitor's own address is used again
+  (X-Forwarded-For is read back past the trusted hops), so one person can no longer lock everyone out of signing in.
+  See docs/security.md.
+- **Downloads:** update and static data downloads have size limits. Every redirect of an update download must stay on
+  GitHub's hosts, and static data downloads must stay on HTTPS.
 
 ### Fixed
 - EVE login into a switched-off account is refused with a message instead of silently signing out again.
 - Member Audit no longer fails on a counterparty id of 0 or on amounts like `inf`; admin lookups ignore non-ASCII
   digits.
+- **State edits:** editing a state no longer drops its members from their groups. Before, an edit that moved, say,
+  "Member" from the corporation to its alliance briefly made everyone a Guest and silently removed them from every
+  Members-only group. A state edit now recomputes everyone once instead of four times.
+- **Group requests:** a request the member withdrew can no longer be approved afterwards, and two leaders answering at
+  once no longer leave it "rejected" with the person added anyway.
+- **Merged accounts:** a switched-off (merged) account no longer keeps its state, isn't listed by the external API,
+  and can't be added to groups.
+- **Discord and TeamSpeak sync:**
+  - deleting a group takes its members out one by one first, so Discord and TeamSpeak drop its roles at once;
+  - changing a group's or state's permissions syncs its members (new event `user.access_changed`).
+- **Error messages:** a confirmation dialog whose action the server refuses now says why, instead of staying open
+  without a word.
+- **Tests:** the tests can no longer reach the internet. Two of them used to call EVE's real API.
+- **Plugins switched off:** this now also stops their scheduled jobs (Structures fuel pings, Buyback and Freight
+  checks, and so on).
+- **Update downloads:** one that died no longer stays "downloading" forever. After 30 minutes, or on any error, it
+  shows as failed and can be started again.
+- **Logins during a token refresh:** a character login saved while its token was being refreshed is kept. Before, it
+  could lose its new scopes or be marked as needing a new login. A slow EVE login server can no longer hold a refresh
+  past its lock.
+- **Corporation lists:** journal, transactions, industry, contracts, market and kills are paged in full, with no more
+  silent cut-off at 2000–5000 rows. API lists take at most `limit=500`.
+- **Syncs:** two syncs of the same character or corporation section no longer run at once.
 
 ### Plugins
-- **SIGs 1.0.2:** removals after state changes wait for the 30-minute check, so the safety brake also holds when a
-  whole corporation drops out at once. An invite opens the person's character sheets to vetters only once they take
-  part. Hidden requirements stay hidden from people who may not ask. A stage group anyone may join is refused.
-- **Buyback 1.2.6:** very long pasted lines can no longer tie up the server (public quote page included). A contract
-  that uses another member's tracking number is no longer linked to their quote (it won't show on their page or
-  notify them); managers see it flagged instead.
+- **SIGs 1.0.2:**
+  - Removals after state changes wait for the 30-minute check, so the safety brake also holds when a whole
+    corporation drops out at once.
+  - An invite shows vetters only the person's main character and corporation until they answer or write. Only then
+    do the checks run, are they put in the Candidate group, and can vetters see their characters or vote.
+  - The people search for invites only finds people in the program's coalition.
+  - Hidden requirements stay hidden from people who may not ask. A stage group anyone may join is refused, and stage
+    groups' own requirements are checked before anyone is added.
+  - The blacklist check also counts earlier matches on the account that nobody has dealt with, even for an alt that
+    was unlinked.
+  - Searching the queue by an alt's name only finds open requests.
+  - Program descriptions only load images uploaded to the site.
+- **Buyback 1.2.6:**
+  - Very long pasted lines can no longer tie up the server (public quote page included).
+  - A contract that uses another member's tracking number is no longer linked to their quote (it won't show on their
+    page or notify them); managers see it flagged instead.
+  - Members can ask for up to 60 quotes in 10 minutes and 500 a day.
+  - The public calculator counts an IPv6 /64 as one visitor. When it's busy it still shows prices and only pauses
+    tracking numbers, instead of refusing everyone.
+  - Lines with a quantity of 0 are left out.
 - **Freight 1.0.4:** "Read contracts now" works at most once a minute per owner.
 - **Doctrines 1.1.1, Skill Plans 1.0.4:** oversized skill lists and impossible skill ids are refused with a message
   instead of an error.
-- **Fleets 1.2.5:** long runs of line breaks in a fleet's message of the day are handled quickly.
+- **Fleets 1.2.5:**
+  - Long runs of line breaks in a fleet's message of the day are handled quickly.
+  - A fleet page only says who owns a character if it is their main or you may open its sheet. The FC and fleet
+    managers still see everyone, and the search for adding FATs by hand follows the same rule.
+- **Recruitment 1.2.5:**
+  - Accepting an application no longer puts someone into a group whose requirements they don't meet; the group is
+    skipped and the reviewer is told why.
+  - Searching the queue by an alt's name only finds open applications.
+- **Leaderboard 1.1.0:** "Show characters" is off for new sites. When it is on, members see only other members' mains
+  and the characters whose sheets they may open. An existing site's saved setting is kept.
+- **Mentors 1.2.6:** program managers' search finds mentees by their main character only.
+- **Inactivity 1.0.3:**
+  - Leaves back to back count together towards the longest leave. Without approval, one that goes over is refused;
+    with approval, HR are told how long the run is.
+  - An HR decision can no longer overwrite a cancellation made at the same moment.
+- **Ops 1.0.3:** the calendar refuses impossible years instead of failing.
+- **Mumble 1.1.0:**
+  - Someone removed from a group that gives a Mumble group is disconnected within 30 seconds, and gets their current
+    groups when they connect again. Before, they kept the old group until they left.
+  - Guests can no longer pick `SuperUser`, a member's name, or the name of a user registered on the Mumble server
+    itself. List those under Setup → **Names kept for the Mumble server**.
+  - Name formats take plain placeholders only.
+  - Authenticator 1.1.1 (optional update) treats `SuperUser` the same whatever the case.
+- **Discord 1.5.1:**
+  - A role change Discord couldn't take (Discord down, rate limiting, an error on its side) is tried again after 1, 2,
+    4, 8 and 15 minutes, instead of waiting for the 6-hourly sync.
+  - Members are synced as soon as an admin changes what their group or state may do.
+  - Nickname formats take plain placeholders only.
+- **TeamSpeak 1.0.3:** members are synced as soon as an admin changes what their group or state may do. Nickname
+  formats take plain placeholders only.
+- **Corp Tax 1.0.3, Moon Mining 1.1.4:**
+  - A character's new owner is billed only for what it earned or mined from the day they added it. Anything earlier
+    is listed for whoever closes the month, and is on nobody's bill.
+  - NPC mission agents are no longer taken for the pilot who earned the income.
+- **Industry Projects 1.1.0:** setting Corp Store points on project items takes the new "set Corp Store points"
+  permission; running projects is no longer enough. Lowering points still works.
+- **Corp Store 1.1.0:**
+  - Points from industry projects are capped per member per month: 100,000 by default, set under Manage (0 for no
+    limit). Points held back are in the audit log.
+  - Project payments now show in the awards list with the manager who confirmed them.
+- **Secret Santa 1.0.2:** organisers see only whether each gift was sent, not the exact time, so one who takes part
+  can't work out their own santa.
+- **Blueprints 1.0.4:** "Read the library now" works at most once a minute.
+- **Wiki 1.0.3:** only images uploaded to the site load on pages; any other address shows as a link. Before, an editor
+  could put a site address there that every reader's browser called in their name, writing false entries in the
+  snoop and ticket logs.
+- **Blacklist 1.0.3:** editing an entry no longer moves its expiry by an hour when it falls on the other side of a
+  daylight saving change.
 
 ## 0.5.58
 

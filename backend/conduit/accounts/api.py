@@ -177,6 +177,14 @@ def _message(request) -> str:
     return str(body.get("message", "") if isinstance(body, dict) else "")[:500].strip()
 
 
+def _not_too_often(request):
+    """Joining, leaving, asking and withdrawing notify leaders and post to webhooks: 20 every 10 minutes is plenty."""
+    from conduit.site.ratelimit import user_over_limit
+
+    if user_over_limit(request.user, "groups", limit=20, window=600):
+        raise HttpError(429, "That's a lot of group changes in a short time; try again in a few minutes")
+
+
 def _group_or_404(group_id: int) -> Group:
     group = Group.objects.filter(pk=group_id, profile__isnull=False).first()
     if group is None:
@@ -187,6 +195,7 @@ def _group_or_404(group_id: int) -> Group:
 @router.post("/groups/{group_id}/join")
 def join_group(request, group_id: int):
     """Join an open group, or ask to join one that needs a leader's approval."""
+    _not_too_often(request)
     try:
         result, req = groups.join(request.user, _group_or_404(group_id), _message(request), request=request)
     except groups.GroupError as exc:
@@ -196,6 +205,7 @@ def join_group(request, group_id: int):
 
 @router.post("/groups/{group_id}/leave")
 def leave_group(request, group_id: int):
+    _not_too_often(request)
     try:
         result, req = groups.leave(request.user, _group_or_404(group_id), _message(request), request=request)
     except groups.GroupError as exc:
@@ -215,6 +225,7 @@ def my_group_requests(request):
 
 @router.post("/group-requests/{request_id}/cancel")
 def cancel_group_request(request, request_id: int):
+    _not_too_often(request)
     req = GroupRequest.objects.select_related("group").filter(pk=request_id, user=request.user).first()
     if req is None:
         raise HttpError(404, "Request not found")

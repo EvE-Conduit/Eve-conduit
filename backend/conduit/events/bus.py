@@ -51,6 +51,9 @@ class Event:
     name: str
     payload: dict
     at: datetime = field(default_factory=timezone.now)
+    #: This one occurrence is private even if its type isn't (a hidden group's members): like a private type, it only
+    #: goes to webhooks that picked the event by name.
+    private: bool = False
 
     def as_dict(self) -> dict:
         return {"event": self.name, "at": self.at.isoformat(), "data": self.payload}
@@ -96,9 +99,9 @@ def _dispatch(event: Event):
             log.exception("Event handler %s failed for %s", getattr(fn, "__qualname__", fn), event.name)
 
 
-def emit(name: str, **payload) -> Event:
-    """Announce that something happened. Payload values must be JSON-serialisable."""
-    event = Event(name, payload)
+def emit(name: str, _private: bool = False, **payload) -> Event:
+    """Announce that something happened. Payload values must be JSON-serialisable. ``_private``: see ``Event.private``."""
+    event = Event(name, payload, private=_private)
     transaction.on_commit(lambda: _dispatch(event))
     return event
 
@@ -111,10 +114,11 @@ CORE_EVENTS = [
     ("character.main_changed", "Main changed", "A user picked a different main character"),
     ("character.moved", "Character moved", "An administrator moved a character to another member's account"),
     ("user.merged", "Accounts merged", "An administrator moved every character of an account into another (the old one is switched off)"),
+    ("user.access_changed", "Permissions changed", "The permissions of a group or state a user is in changed"),
     ("token.invalid", "Token lost", "A character's ESI token stopped working and needs a new login"),
     ("group.joined", "Joined group", "A user joined a group (by themselves, by request, by an admin or automatically)"),
     ("group.left", "Left group", "A user left or was removed from a group"),
-    ("group.request_created", "Group request", "A user asked to join or leave a group"),
+    ("group.request_created", "Group request", "A user asked to join or leave a group, with their message (choose it only for a leadership channel)"),
     ("group.request_decided", "Group request decided", "A group leader approved or rejected a request"),
     ("sync.failed", "Sync failing", "A character sheet section failed several times in a row"),
     ("compliance.changed", "Compliance changed", "A user became compliant or non-compliant"),
@@ -122,7 +126,7 @@ CORE_EVENTS = [
     ("webhook.test", "Webhook test", "Sent when an admin presses Test on a webhook"),
 ]
 #: Core events only sent to webhooks that chose them (see EventType.private).
-PRIVATE_CORE_EVENTS = {"notification.created"}
+PRIVATE_CORE_EVENTS = {"notification.created", "group.request_created", "user.access_changed"}
 
 for _name, _label, _desc in CORE_EVENTS:
     register(_name, _label, _desc, private=_name in PRIVATE_CORE_EVENTS)

@@ -11,6 +11,8 @@ from __future__ import annotations
 import json
 import logging
 import os
+import uuid
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -18,6 +20,7 @@ from urllib.parse import urlsplit
 import httpx
 from django.conf import settings
 from django.core.cache import cache
+from django.db import transaction
 from django.utils import timezone
 
 from conduit import __version__
@@ -38,11 +41,17 @@ PROGRESS_STEPS = ("backup", "install", "migrate", "restart")
 #: A restore (conduit.updates.backups) has its own steps; updates and plugin installs share PROGRESS_STEPS.
 RESTORE_STEPS = ("backup", "restore", "migrate", "restart")
 STALE_PROGRESS = timedelta(minutes=30)
+#: A download still "downloading" this long after it started has died (worker restarted, killed, ...).
+STALE_DOWNLOAD = timedelta(minutes=30)
+#: Size caps: the checksum list and its signature are a few lines; a release is tens of megabytes.
+MAX_SMALL_BYTES = 64 * 1024
+MAX_RELEASE_BYTES = 1024 * 1024 * 1024
+MAX_REDIRECTS = 5
 ALLOWED_DOWNLOAD_HOSTS = {"github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com"}
 CHECK_COOLDOWN_KEY = "conduit:updates:manual-check"
 INSTRUCTIONS = {
     "docker": "This install runs in Docker. Update it from the folder with docker-compose.yml:\n"
-              "git pull\ndocker compose up -d --build",
+              "git pull\ndocker compose build --pull\ndocker compose pull --ignore-buildable\ndocker compose up -d",
     "dev": "This is a development checkout. Update it with git pull, then migrate and rebuild the front end.",
 }
 
@@ -143,37 +152,82 @@ def _check_url(url: str) -> None:
         raise UpdateError(f"refusing to download from {parts.hostname}")
 
 
-def _get_small(url: str) -> bytes:
-    _check_url(url)
-    resp = httpx.get(url, headers=_headers(), timeout=30, follow_redirects=True)
-    _check_url(str(resp.url))
-    if resp.status_code != 200:
-        raise UpdateError(f"download failed ({resp.status_code})")
-    return resp.content
+@contextmanager
+def _stream(url: str, timeout: float):
+    """GET ``url``, following redirects by hand so every hop is checked against ALLOWED_DOWNLOAD_HOSTS."""
+    for _ in range(MAX_REDIRECTS + 1):
+        _check_url(url)
+        with httpx.stream("GET", url, headers=_headers(), timeout=timeout, follow_redirects=False) as resp:
+            location = resp.headers.get("location") if resp.status_code in (301, 302, 303, 307, 308) else None
+            if location:
+                url = str(httpx.URL(url).join(location))
+                continue
+            _check_url(str(resp.url))
+            if resp.status_code != 200:
+                raise UpdateError(f"download failed ({resp.status_code})")
+            yield resp
+            return
+    raise UpdateError("download failed (too many redirects)")
+
+
+def _too_big(resp, limit: int) -> bool:
+    try:
+        return int(resp.headers.get("content-length") or 0) > limit
+    except ValueError:
+        return False
+
+
+def _get_small(url: str, limit: int = MAX_SMALL_BYTES) -> bytes:
+    with _stream(url, timeout=30) as resp:
+        if _too_big(resp, limit):
+            raise UpdateError("download failed (file is too large)")
+        data = b""
+        for chunk in resp.iter_bytes(64 * 1024):
+            data += chunk
+            if len(data) > limit:
+                raise UpdateError("download failed (file is too large)")
+    return data
+
+
+def _expire_stale_download(state: UpdateState) -> UpdateState:
+    """A download that has been "downloading" for too long died without saying so: mark it failed."""
+    if state.download_state != UpdateState.Download.DOWNLOADING:
+        return state
+    if state.download_started_at and timezone.now() - state.download_started_at < STALE_DOWNLOAD:
+        return state
+    message = "The download stopped without finishing (the worker may have restarted). Start it again."
+    UpdateState.objects.filter(pk=state.pk, download_state=UpdateState.Download.DOWNLOADING,
+                               download_started_at=state.download_started_at).update(
+        download_state=UpdateState.Download.FAILED, download_error=message)
+    state.refresh_from_db()
+    return state
 
 
 def start_download(version: str) -> UpdateState:
     if not can_install():
         raise UpdateError(INSTRUCTIONS.get(kind(), "This install can't update itself."))
-    state = UpdateState.load()
-    if state.download_state == UpdateState.Download.DOWNLOADING:
-        raise UpdateError("A download is already running")
-    if state.install_state in (UpdateState.Install.REQUESTED, UpdateState.Install.RUNNING):
-        raise UpdateError("An install is in progress")
-    release = next((r for r in state.releases if r["version"] == version), None)
-    if release is None:
-        raise UpdateError(f"{version} isn't a known newer release; check for updates first")
-    name = asset_name(version)
-    for needed in (name, SUMS, SIG):
-        if needed not in release["assets"]:
-            raise UpdateError(f"release {version} has no {needed}")
-    state.download_state = UpdateState.Download.DOWNLOADING
-    state.download_version = version
-    state.download_file = name
-    state.download_size = release["assets"][name]["size"]
-    state.download_received = 0
-    state.download_error = ""
-    state.save()
+    _expire_stale_download(UpdateState.load())
+    with transaction.atomic():  # two admins clicking at once start one download
+        state = UpdateState.objects.select_for_update().get(pk=1)
+        if state.download_state == UpdateState.Download.DOWNLOADING:
+            raise UpdateError("A download is already running")
+        if state.install_state in (UpdateState.Install.REQUESTED, UpdateState.Install.RUNNING):
+            raise UpdateError("An install is in progress")
+        release = next((r for r in state.releases if r["version"] == version), None)
+        if release is None:
+            raise UpdateError(f"{version} isn't a known newer release; check for updates first")
+        name = asset_name(version)
+        for needed in (name, SUMS, SIG):
+            if needed not in release["assets"]:
+                raise UpdateError(f"release {version} has no {needed}")
+        state.download_state = UpdateState.Download.DOWNLOADING
+        state.download_version = version
+        state.download_file = name
+        state.download_size = release["assets"][name]["size"]
+        state.download_received = 0
+        state.download_error = ""
+        state.download_started_at = timezone.now()
+        state.save()
     from .tasks import download_release
 
     download_release.delay(version)
@@ -183,44 +237,54 @@ def start_download(version: str) -> UpdateState:
 def download(version: str) -> None:
     """Download the release file and its signed checksum list, and verify them. Runs as a task."""
     state = UpdateState.load()
+    # Every write below is for this download only: one given up as stale and started again is left alone.
+    mine = UpdateState.objects.filter(pk=state.pk, download_state=UpdateState.Download.DOWNLOADING,
+                                      download_started_at=state.download_started_at)
     release = next((r for r in state.releases if r["version"] == version), None)
-    folder = updates_dir()
-    name = asset_name(version)
-    target = folder / name
-    partial = folder / (name + ".partial")
+    partial = target = None
     try:
+        folder = updates_dir()
+        name = asset_name(version)
+        target = folder / name
+        partial = folder / f"{name}.{uuid.uuid4().hex}.partial"
         if release is None:
             raise UpdateError("release disappeared from the list")
         sums = _get_small(release["assets"][SUMS]["url"])
         sig = _get_small(release["assets"][SIG]["url"])
-        url = release["assets"][name]["url"]
-        _check_url(url)
         received = 0
         last_saved = 0
-        with httpx.stream("GET", url, headers=_headers(), timeout=60, follow_redirects=True) as resp:
-            _check_url(str(resp.url))
-            if resp.status_code != 200:
-                raise UpdateError(f"download failed ({resp.status_code})")
+        with _stream(release["assets"][name]["url"], timeout=60) as resp:
+            if _too_big(resp, MAX_RELEASE_BYTES):
+                raise UpdateError("download failed (file is too large)")
             with open(partial, "wb") as f:
                 for chunk in resp.iter_bytes(1024 * 256):
                     f.write(chunk)
                     received += len(chunk)
+                    if received > MAX_RELEASE_BYTES:
+                        raise UpdateError("download failed (file is too large)")
                     if received - last_saved >= 1024 * 1024:
-                        UpdateState.objects.filter(pk=state.pk).update(download_received=received)
+                        if not mine.update(download_received=received):
+                            raise UpdateError("the download was started again")
                         last_saved = received
+        if not mine.exists():
+            raise UpdateError("the download was started again")
         os.replace(partial, target)
         (folder / SUMS).write_bytes(sums)
         (folder / SIG).write_bytes(sig)
         verify_release(target, sums, sig)
-    except (UpdateError, VerificationError, httpx.HTTPError, OSError) as exc:
-        log.warning("Downloading EvE Conduit %s failed: %s", version, exc)
-        for p in (partial, target):
-            p.unlink(missing_ok=True)
-        UpdateState.objects.filter(pk=state.pk).update(
-            download_state=UpdateState.Download.FAILED, download_error=str(exc)[:300])
+    except Exception as exc:
+        if isinstance(exc, (UpdateError, VerificationError, httpx.HTTPError, OSError)):
+            log.warning("Downloading EvE Conduit %s failed: %s", version, exc)
+        else:
+            log.exception("Downloading EvE Conduit %s failed", version)
+        if partial is not None:
+            partial.unlink(missing_ok=True)
+        if mine.update(download_state=UpdateState.Download.FAILED, download_error=str(exc)[:300] or exc.__class__.__name__):
+            if target is not None:
+                target.unlink(missing_ok=True)
         return
-    UpdateState.objects.filter(pk=state.pk).update(
-        download_state=UpdateState.Download.READY, download_received=target.stat().st_size, download_size=target.stat().st_size)
+    mine.update(download_state=UpdateState.Download.READY, download_received=target.stat().st_size,
+                download_size=target.stat().st_size)
 
 
 # --- installing -----------------------------------------------------------------------------------------
@@ -351,7 +415,7 @@ def progress() -> dict | None:
 
 
 def state_out(state: UpdateState) -> dict:
-    state = sync_install_result(state)
+    state = sync_install_result(_expire_stale_download(state))
     newest = latest(state)
     return {
         "current_version": __version__,

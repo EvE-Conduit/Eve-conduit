@@ -956,8 +956,9 @@ function Install-ConduitPythonPackage {
     $env:TMP = $p.Tmp
     Push-Location $ReleaseDir
     try {
-        # Not --quiet: pip's "Collecting ..." lines and download bars are the progress indicator.
-        Invoke-NativeCommand -FilePath $python -ArgumentList @('-m', 'pip', 'install', '--upgrade', '--disable-pip-version-check', $backend, 'waitress>=3') `
+        # Not --quiet: pip's "Collecting ..." lines and download bars are the progress indicator. Eager: dependencies
+        # move to their newest allowed version too, so their security releases arrive with ours.
+        Invoke-NativeCommand -FilePath $python -ArgumentList @('-m', 'pip', 'install', '--upgrade', '--upgrade-strategy', 'eager', '--disable-pip-version-check', $backend, 'waitress>=3') `
             -FailMessage 'Installing the EvE Conduit backend failed' | Out-Host
         # After the backend: the constraint pins the version just installed.
         $constraints = Get-ConduitPipConstraintFile -Root $Root

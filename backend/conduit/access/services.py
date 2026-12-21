@@ -1,3 +1,6 @@
+import threading
+from contextlib import contextmanager
+
 from django.db import transaction
 from django.db.models import Q
 
@@ -52,6 +55,85 @@ def recompute_all_states():
 
     for user in User.objects.select_related("main_character", "state"):
         recompute_user_state(user)
+
+
+_deferred = threading.local()
+
+
+def states_changed():
+    """A state or its members changed: recompute everyone now, or at the end of ``recompute_deferred()``."""
+    if getattr(_deferred, "depth", 0):
+        _deferred.asked = True
+    else:
+        recompute_all_states()
+
+
+@contextmanager
+def recompute_deferred():
+    """Holds back the recomputes that state changes ask for until the block ends, then runs one on the finished data.
+
+    An edit saves the state and then its characters, corporations and alliances one after the other. A recompute in
+    between sees half of the change: members fall to Guest for a moment and are removed from every group Guests may
+    not hold, and the final recompute gives their state back but not those groups."""
+    depth = getattr(_deferred, "depth", 0)
+    if depth == 0:
+        _deferred.asked = False
+    _deferred.depth = depth + 1
+    try:
+        yield
+    finally:
+        _deferred.depth = depth
+    if depth == 0 and _deferred.asked:
+        _deferred.asked = False
+        recompute_all_states()
+
+
+#: Apps whose permissions reach members' data or the site's settings (plugins' own permissions, such as asking to
+#: join a SIG, are often meant for guests and aren't counted).
+STAFF_APPS = frozenset({"auth", "accounts", "access", "corp", "sheet", "site", "external", "events", "audit", "plugins",
+                        "updates", "esi"})
+
+
+def permission_routes() -> dict[int, str]:
+    """Groups whose members can end up in a group that gives site permissions (``STAFF_APPS``), each with the name of
+    that group: the permission groups themselves, groups that lead one (a leader adds whoever they like, themselves
+    too), and groups a smart permission group's rules take its members from; and so on back."""
+    from django.contrib.auth.models import Group
+
+    reach = dict(Group.objects.filter(permissions__content_type__app_label__in=STAFF_APPS)
+                 .values_list("pk", "name").distinct())
+    feeds: dict[int, list[int]] = {}
+    for profile in GroupProfile.objects.prefetch_related("leader_groups"):
+        sources = [g.pk for g in profile.leader_groups.all()]
+        if profile.auto:
+            sources += _rule_groups(profile.rules)
+        if sources:
+            feeds[profile.group_id] = sources
+    todo = list(reach)
+    while todo:
+        gid = todo.pop()
+        for source in feeds.get(gid, []):
+            if source not in reach:
+                reach[source] = reach[gid]
+                todo.append(source)
+    return reach
+
+
+def _rule_groups(ruleset) -> list[int]:
+    """Groups a rule set lets in by membership ("Member of group" rules that aren't negated)."""
+    out = []
+    for rule in (ruleset or {}).get("rules") or []:
+        if rule.get("type") == "group_member" and not rule.get("negate"):
+            out += [g for g in (rule.get("params") or {}).get("groups") or [] if isinstance(g, int)]
+    return out
+
+
+def self_service_routes() -> list[str]:
+    """Readable "Open group → Permission group" pairs for groups anyone allowed may join that lead to site permissions."""
+    reach = permission_routes()
+    open_groups = GroupProfile.objects.filter(group_id__in=reach, join_mode=GroupProfile.JoinMode.OPEN, auto=False)
+    return sorted(f"{name} → {reach[gid]}" if name != reach[gid] else name
+                  for gid, name in open_groups.values_list("group_id", "group__name"))
 
 
 # Permissions that control the site itself. Only people who already manage access may hand these out:

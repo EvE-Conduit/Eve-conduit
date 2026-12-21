@@ -188,6 +188,8 @@ SECRET_KEY=$(head -c 64 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 60)
 TOKEN_KEY=$(head -c 32 /dev/urandom | base64 | tr '+/' '-_')
 SCHEME=https
 [[ $TLS -eq 1 ]] || SCHEME=http
+# Redis gets a password (the app keeps pickled data there): set in its config, printed for REDIS_URL.
+CACHE_PASSWORD=$(/usr/local/bin/conduit _cache-password)
 umask 027
 cat > "$CONDUIT_ETC/conduit.env" <<ENV
 # Written by install.sh on $(date -u +%Y-%m-%d). Apply changes with: sudo conduit restart
@@ -197,7 +199,7 @@ CONDUIT_SITE_URL=$SCHEME://$DOMAIN
 CONDUIT_ALLOWED_HOSTS=$DOMAIN
 CONDUIT_STATIC_ROOT=$CONDUIT_WWW/static
 DATABASE_URL=$DATABASE_URL
-REDIS_URL=redis://127.0.0.1:6379/0
+REDIS_URL=redis://:$CACHE_PASSWORD@127.0.0.1:6379/0
 # Updates: downloaded here by the website, installed by root's cron job (/etc/cron.d/conduit-update).
 CONDUIT_INSTALL_KIND=baremetal
 CONDUIT_UPDATES_DIR=/var/lib/conduit/updates

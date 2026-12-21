@@ -21,21 +21,27 @@ def trusted_proxy(address: str | None) -> bool:
 
 
 def client_ip(request) -> str | None:
-    """The caller's address: the last hop of X-Forwarded-For when a trusted proxy sent it (Caddy and nginx
-    append the real client last), otherwise REMOTE_ADDR. TrustedProxyMiddleware already drops the header from
-    other peers; the check here covers requests that didn't pass through it."""
+    """The caller's address. When a trusted proxy sent the request, walk X-Forwarded-For from the right (each
+    proxy appends the address it got the request from) past the hops that are trusted proxies themselves, e.g. a
+    CDN in front of nginx, and take the first one that isn't. Otherwise REMOTE_ADDR. TrustedProxyMiddleware
+    already drops the header from other peers; the check here covers requests that didn't pass through it."""
     if request is None:
         return None
     remote = request.META.get("REMOTE_ADDR") or None
     forwarded = request.META.get("HTTP_X_FORWARDED_FOR", "")
-    try:
-        if forwarded and trusted_proxy(remote):
-            hop = forwarded.split(",")[-1].strip()
+    if not forwarded or not trusted_proxy(remote):
+        return remote
+    found = None
+    for hop in reversed(forwarded.split(",")):
+        hop = hop.strip()
+        try:
             ipaddress.ip_address(hop)
-            return hop
-    except ValueError:
-        pass
-    return remote
+        except ValueError:
+            break  # not written by a proxy we trust: stop at the last good hop
+        found = hop
+        if not trusted_proxy(hop):
+            break
+    return found or remote
 
 
 def _actor(request) -> tuple[str, int | None, str, object | None]:

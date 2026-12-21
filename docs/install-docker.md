@@ -335,10 +335,19 @@ not update itself; you run two commands.
    git pull
    ```
 
-4. Rebuild and restart:
+4. Rebuild with fresh base images (security fixes for Python, Caddy and the rest come this way), fetch the
+   newest database and Redis images, and restart:
 
    ```bash
-   docker compose up -d --build
+   docker compose build --pull
+   ```
+
+   ```bash
+   docker compose pull --ignore-buildable
+   ```
+
+   ```bash
+   docker compose up -d
    ```
 
 **You should see** the build scroll by (a few minutes) and then lines ending in `Started` or `Running`. The

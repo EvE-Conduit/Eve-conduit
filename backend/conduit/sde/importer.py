@@ -63,13 +63,46 @@ SUBSYSTEM_ADDS = {1374: "hi", 1375: "med", 1376: "low", 1368: "turrets", 1369: "
 # dogma effects that say which slot a module goes in
 SLOT_EFFECTS = {12: "hi", 13: "med", 11: "low", 2663: "rig", 3772: "sub", 6306: "service"}
 TURRET_EFFECT, LAUNCHER_EFFECT = 42, 40
+#: The SDE zip is a few hundred megabytes; refuse anything far bigger rather than fill the disk.
+MAX_ARCHIVE_BYTES = 2 * 1024 ** 3
+MAX_LATEST_BYTES = 1024 * 1024
+
+
+class DownloadTooLarge(ValueError):
+    pass
+
+
+def _https_only(request: httpx.Request) -> None:
+    """Every hop, redirects included, stays on HTTPS."""
+    if request.url.scheme != "https":
+        raise httpx.UnsupportedProtocol(f"refusing to download the SDE over {request.url.scheme}", request=request)
+
+
+def _client(timeout: float) -> httpx.Client:
+    return httpx.Client(headers={"User-Agent": user_agent()}, timeout=timeout, follow_redirects=True,
+                        event_hooks={"request": [_https_only]})
+
+
+def _check_length(resp: httpx.Response, limit: int) -> None:
+    try:
+        declared = int(resp.headers.get("content-length") or 0)
+    except ValueError:
+        declared = 0
+    if declared > limit:
+        raise DownloadTooLarge(f"{resp.url} is {declared} bytes, more than the {limit} allowed")
 
 
 def latest_build() -> dict:
     """``{"buildNumber": ..., "releaseDate": ...}`` of the newest SDE."""
-    resp = httpx.get(LATEST_URL, headers={"User-Agent": user_agent()}, timeout=30, follow_redirects=True)
-    resp.raise_for_status()
-    for line in resp.text.splitlines():
+    with _client(30) as client, client.stream("GET", LATEST_URL) as resp:
+        resp.raise_for_status()
+        _check_length(resp, MAX_LATEST_BYTES)
+        body = b""
+        for chunk in resp.iter_bytes(64 * 1024):
+            body += chunk
+            if len(body) > MAX_LATEST_BYTES:
+                raise DownloadTooLarge(f"{LATEST_URL} is larger than {MAX_LATEST_BYTES} bytes")
+    for line in body.decode().splitlines():
         row = json.loads(line)
         if row.get("_key") == "sde":
             return row
@@ -79,10 +112,15 @@ def latest_build() -> dict:
 def download(build_number: int, dest: Path) -> Path:
     url = f"{BASE_URL}/eve-online-static-data-{build_number}-jsonl.zip"
     log.info("Downloading %s", url)
-    with httpx.stream("GET", url, headers={"User-Agent": user_agent()}, timeout=120, follow_redirects=True) as resp:
+    with _client(120) as client, client.stream("GET", url) as resp:
         resp.raise_for_status()
+        _check_length(resp, MAX_ARCHIVE_BYTES)
+        received = 0
         with dest.open("wb") as fh:
             for chunk in resp.iter_bytes(1 << 20):
+                received += len(chunk)
+                if received > MAX_ARCHIVE_BYTES:
+                    raise DownloadTooLarge(f"the SDE download is larger than {MAX_ARCHIVE_BYTES} bytes")
                 fh.write(chunk)
     return dest
 

@@ -41,7 +41,7 @@ what changed in [CHANGELOG.md](CHANGELOG.md). Each install checks once a day and
   Windows, a root systemd path unit on Linux, with a cron job as backup) starts within seconds of the click,
   checks the release's signature, backs up, upgrades and rolls back if anything fails. Nothing happens until an
   administrator clicks Install.
-- **Docker installs** show the commands to run (`git pull` and `docker compose up -d --build`).
+- **Docker installs** show the commands to run (`git pull`, `docker compose build --pull`, `docker compose pull --ignore-buildable` and `docker compose up -d`).
 - Releases are signed: `SHA256SUMS` is signed with the project's Ed25519 key, whose public half is built into
   EvE Conduit (`backend/conduit/updates/keys.py`). A release that doesn't match is refused.
 
@@ -98,7 +98,7 @@ frontend/src/
 plugins/conduit-example/   a complete plugin; copy it to start a new one
 ```
 
-- **API:** Django Ninja under `/api/`. OpenAPI docs are at `/api/docs`.
+- **API:** Django Ninja under `/api/`. OpenAPI docs are at `/api/docs` in development (`CONDUIT_DEBUG`); the external API documents itself at `/api/v1/docs`.
 - **External API:** `/api/v1/` for other services, using API keys with scopes. Admins switch each API (directory, character sheets, group/state membership, logs, plugin APIs) on and off separately. Every call is logged, and there is an audit log plus a service log under Administration > Logs. See [docs/external-api.md](docs/external-api.md).
 - **Auth:** session cookies plus CSRF. The SPA and API share one origin behind Caddy.
 - **Background jobs:** Celery with Redis. Beat refreshes affiliations every 30 minutes, queues due character-sheet syncs every 2 minutes, refreshes market prices hourly and checks for new static data daily.

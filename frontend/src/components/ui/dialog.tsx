@@ -2,6 +2,7 @@ import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { AlertTriangle, X } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
+import { withErrorToast } from "@/lib/errors";
 import { cn } from "@/lib/utils";
 
 import { Button } from "./button";
@@ -60,7 +61,8 @@ export function Dialog({
 
 /**
  * "Are you sure?" dialog. `onConfirm` may return a promise; the button spins until it settles and
- * the dialog closes on success.
+ * the dialog closes on success. If it fails, the dialog stays open and shows the error, unless the caller (or its
+ * mutation's onError) already showed one.
  */
 export function ConfirmDialog({
   open,
@@ -90,10 +92,10 @@ export function ConfirmDialog({
   const confirm = async () => {
     setBusy(true);
     try {
-      await onConfirm();
+      await withErrorToast(onConfirm);
       onOpenChange(false);
     } catch {
-      // the caller shows its own error; keep the dialog open
+      // shown by withErrorToast; keep the dialog open
     } finally {
       setBusy(false);
     }

@@ -238,16 +238,20 @@ def import_squad(name: str, description: str, hidden: bool, member_mains: list[i
                  *, request=None) -> dict:
     """A SeAT squad becomes a group (closed, so only leaders and admins add people). Members are found by their
     SeAT main character, so this works whichever account they landed in. An existing group of the same name is
-    reused and only gains members, unless it grants any permission (who gets those is decided here, not by an
-    import), limits who may be in it, or is a smart group. Leaders are only set on a group the import made."""
+    reused and only gains members, unless it grants any permission or leads to a group that does (who gets those is
+    decided here, not by an import), limits who may be in it, or is a smart group. Leaders are only set on a group
+    the import made."""
     from conduit.access.groups import add_member
-    from conduit.access.services import admin_permissions_in
+    from conduit.access.services import admin_permissions_in, permission_routes
 
     group, created = Group.objects.get_or_create(name=name[:150])
     if not created and admin_permissions_in(group.permissions.all()):
         raise SquadError(f"{group.name} grants administrator permissions here, so the import leaves it alone")
     if not created and group.permissions.exists():
         raise SquadError(f"{group.name} grants permissions here, so the import leaves it alone; add its members by hand")
+    if not created and group.pk in (routes := permission_routes()):
+        raise SquadError(f"{group.name} leads to {routes[group.pk]}, which grants permissions here, so the import leaves "
+                         "it alone; add its members by hand")
     profile, _ = GroupProfile.objects.get_or_create(
         group=group,
         defaults={"description": description[:300], "hidden": hidden,

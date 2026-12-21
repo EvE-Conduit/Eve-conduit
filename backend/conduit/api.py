@@ -3,6 +3,7 @@
 import importlib
 import logging
 
+from django.conf import settings
 from ninja import NinjaAPI
 from ninja.security import django_auth
 
@@ -31,7 +32,10 @@ from conduit.sheet.member_audit import router as member_audit_router
 
 log = logging.getLogger(__name__)
 
-api = NinjaAPI(title="EvE Conduit API", version=__version__, urls_namespace="api")
+# The website's own API: its schema and docs only in development. In production they'd hand anyone the exact version
+# and a map of every admin and module route. The API for other services documents itself at /api/v1/docs.
+api = NinjaAPI(title="EvE Conduit API", version=__version__, urls_namespace="api",
+               docs_url="/docs" if settings.DEBUG else None, openapi_url="/openapi.json" if settings.DEBUG else None)
 
 api.add_router("/core", core_router)
 api.add_router("", search_router, auth=django_auth)

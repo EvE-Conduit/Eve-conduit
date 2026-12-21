@@ -55,6 +55,20 @@ def _f(v):
     return float(v) if v is not None else None
 
 
+class _Rows:
+    """A query as ``@paginate`` sees it: counted in the database, and only the page asked for is read and
+    turned into output by ``render(rows)`` (names, types and places are looked up for those rows only)."""
+
+    def __init__(self, qs, render):
+        self.qs, self.render = qs, render
+
+    def __len__(self):
+        return self.qs.count()
+
+    def __getitem__(self, page: slice):
+        return self.render(list(self.qs[page]))
+
+
 def viewable_corporation(request, corporation_id: int, section: str | None = None) -> EveCorporation:
     corp = get_object_or_404(EveCorporation.objects.select_related("alliance"), pk=corporation_id)
     if not can_view(request.user, corp):
@@ -381,7 +395,10 @@ def wallet_journal(request, corporation_id: int, division: int | None = None, q:
         qs = qs.filter(ref_type=ref_type)
     if q:
         qs = qs.filter(Q(description__icontains=q) | Q(reason__icontains=q))
-    rows = list(qs[:5000])
+    return _Rows(qs, lambda rows: _journal_out(corp, rows))
+
+
+def _journal_out(corp, rows):
     names = names_for({r.first_party_id for r in rows} | {r.second_party_id for r in rows})
     labels = _division_names(corp)
     return [
@@ -409,7 +426,10 @@ def wallet_transactions(request, corporation_id: int, division: int | None = Non
     qs = CorpTransaction.objects.filter(corporation=corp)
     if division:
         qs = qs.filter(division=division)
-    rows = list(qs[:5000])
+    return _Rows(qs, _transactions_out)
+
+
+def _transactions_out(rows):
     types = types_by_id({r.type_id for r in rows})
     names = names_for({r.client_id for r in rows})
     locations = _locations({r.location_id for r in rows})
@@ -500,7 +520,10 @@ def industry(request, corporation_id: int, status: str = "open"):
     corp = viewable_corporation(request, corporation_id, "industry")
     qs = CorpIndustryJob.objects.filter(corporation=corp)
     qs = qs.filter(status__in=OPEN_JOBS) if status == "open" else qs.exclude(status__in=OPEN_JOBS) if status == "done" else qs
-    jobs = list(qs[:3000])
+    return _Rows(qs.order_by("-start_date", "-job_id"), _industry_out)
+
+
+def _industry_out(jobs):
     now = timezone.now()
     types = types_by_id({j.blueprint_type_id for j in jobs} | {j.product_type_id for j in jobs if j.product_type_id})
     names = names_for({j.installer_id for j in jobs})
@@ -557,7 +580,10 @@ def contracts(request, corporation_id: int, status: str = ""):
         qs = qs.filter(status__in=("outstanding", "in_progress"))
     elif status:
         qs = qs.filter(status=status)
-    rows = list(qs[:3000])
+    return _Rows(qs.order_by("-date_issued", "-contract_id"), _contracts_out)
+
+
+def _contracts_out(rows):
     names = names_for({r.issuer_id for r in rows} | {r.assignee_id for r in rows} | {r.acceptor_id for r in rows})
     locations = _locations({r.start_location_id for r in rows} | {r.end_location_id for r in rows})
     return [
@@ -593,7 +619,10 @@ def market(request, corporation_id: int, state: str = "active", side: str = ""):
         qs = qs.filter(state=state)
     if side in ("buy", "sell"):
         qs = qs.filter(is_buy_order=side == "buy")
-    rows = list(qs[:3000])
+    return _Rows(qs.order_by("-issued", "-order_id"), lambda rows: _market_out(corp, rows))
+
+
+def _market_out(corp, rows):
     types = types_by_id({r.type_id for r in rows})
     names = names_for({r.issued_by for r in rows})
     locations = _locations({r.location_id for r in rows})
@@ -714,12 +743,15 @@ def starbases(request, corporation_id: int):
 def killmails(request, corporation_id: int, kind: str = ""):
     corp = viewable_corporation(request, corporation_id, "killmails")
     # The list shows a few columns; the stored killmail JSON (attackers, items) is big and not needed here.
-    qs = CorporationKillmail.objects.filter(corporation=corp).select_related("killmail").defer("killmail__data").order_by("-killmail__time")
+    qs = CorporationKillmail.objects.filter(corporation=corp).select_related("killmail").defer("killmail__data").order_by("-killmail__time", "-killmail_id")
     if kind == "kills":
         qs = qs.filter(is_loss=False)
     elif kind == "losses":
         qs = qs.filter(is_loss=True)
-    links = list(qs[:2000])
+    return _Rows(qs, _killmails_out)
+
+
+def _killmails_out(links):
     kms = [link.killmail for link in links]
     types = types_by_id({k.victim_ship_type_id for k in kms})
     names = names_for({k.victim_character_id for k in kms} | {k.victim_corporation_id for k in kms} | {k.final_blow_character_id for k in kms})

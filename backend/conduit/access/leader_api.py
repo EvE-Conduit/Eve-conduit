@@ -146,13 +146,18 @@ def candidates(request, group_id: int, q: str = ""):
     profile = _led_profile(request, group_id)
     if len(q.strip()) < 2:
         return []
+    # Only people the group's states allow, found by their main's name: the requirement results below tell a leader
+    # about skills and assets, which they've no business learning about anyone else (or about whose alt is whose).
     qs = (
-        User.objects.filter(is_active=True, characters__name__icontains=q.strip())
+        User.objects.filter(is_active=True, main_character__name__icontains=q.strip())
         .exclude(groups=profile.group)
         .select_related("main_character__corporation", "main_character__alliance", "state")
-        .distinct()[:20]
+        .order_by("main_character__name")
     )
-    return [{**_member_out(u), "problems": groups.failed_requirements(u, profile)} for u in qs]
+    allowed = list(profile.allowed_states.values_list("pk", flat=True))
+    if allowed:
+        qs = qs.filter(state_id__in=allowed)
+    return [{**_member_out(u), "problems": groups.failed_requirements(u, profile)} for u in qs[:20]]
 
 
 @router.post("/{group_id}/members/{user_id}")
@@ -160,7 +165,7 @@ def add(request, group_id: int, user_id: int):
     profile = _led_profile(request, group_id)
     if profile.auto:
         raise HttpError(400, "Membership of a smart group is managed by its rules")
-    user = get_object_or_404(User, pk=user_id)
+    user = get_object_or_404(User, pk=user_id, is_active=True)
     problems = groups.failed_requirements(user, profile)
     if problems and not request.user.has_perm("site.manage_access"):
         raise HttpError(400, f"{user.display_name} doesn't meet the requirements: " + "; ".join(problems))

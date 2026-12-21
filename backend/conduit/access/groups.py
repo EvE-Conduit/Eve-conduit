@@ -143,7 +143,7 @@ def add_member(user, group: Group, via: str, *, request=None, actor=None, note: 
     else:
         record("group.member_added", f"added {user.display_name} to {group.name}" + (f" ({note})" if note else ""),
                request=request, target=group, actor=actor, details={"user_id": user.pk, "user": user.display_name, "via": via})
-    bus.emit("group.joined", user_id=user.pk, user=user.display_name, group_id=group.pk, group=group.name, via=via, summary=summary)
+    bus.emit("group.joined", _private=profile_of(group).hidden, user_id=user.pk, user=user.display_name, group_id=group.pk, group=group.name, via=via, summary=summary)
     return True
 
 
@@ -168,7 +168,7 @@ def remove_member(user, group: Group, via: str, *, request=None, actor=None, not
     else:
         record("group.member_removed", f"removed {user.display_name} from {group.name}" + (f" ({note})" if note else ""),
                request=request, target=group, actor=actor, details={"user_id": user.pk, "user": user.display_name, "via": via})
-    bus.emit("group.left", user_id=user.pk, user=user.display_name, group_id=group.pk, group=group.name, via=via, summary=summary)
+    bus.emit("group.left", _private=profile_of(group).hidden, user_id=user.pk, user=user.display_name, group_id=group.pk, group=group.name, via=via, summary=summary)
     return True
 
 
@@ -246,7 +246,10 @@ def cancel(req: GroupRequest, user, request=None):
         raise GroupError("That request has already been answered")
     req.status = GroupRequest.Status.CANCELLED
     req.decided_at = timezone.now()
-    req.save(update_fields=["status", "decided_at"])
+    # Only if nobody answered it meanwhile (a leader approving at the same moment).
+    if not GroupRequest.objects.filter(pk=req.pk, status=GroupRequest.Status.PENDING).update(
+            status=req.status, decided_at=req.decided_at):
+        raise GroupError("That request has already been answered")
     record("group.request_cancelled", f"withdrew their request to {req.kind} {req.group.name}", request=request, target=req.group)
 
 
@@ -270,7 +273,10 @@ def decide(req: GroupRequest, leader, approve: bool, response: str = "", request
         req.response = response[:500]
         req.decided_by = leader
         req.decided_at = timezone.now()
-        req.save()
+        # Only if it is still pending: the member may have withdrawn it, or another leader answered, since it was read.
+        if not GroupRequest.objects.filter(pk=req.pk, status=GroupRequest.Status.PENDING).update(
+                status=req.status, response=req.response, decided_by=leader, decided_at=req.decided_at):
+            raise GroupError("That request has already been answered")
         if approve:
             if req.kind == GroupRequest.Kind.JOIN:
                 add_member(req.user, req.group, "request", request=request, actor=leader)
@@ -281,7 +287,7 @@ def decide(req: GroupRequest, leader, approve: bool, response: str = "", request
     record("group.request_decided", f"{outcome} {req.user.display_name}'s request to {verb} {req.group.name}",
            request=request, target=req.group, actor=leader if request is None else None,
            details={"request_id": req.pk, "response": req.response, "approved": approve})
-    bus.emit("group.request_decided", user_id=req.user_id, user=req.user.display_name, group_id=req.group_id,
+    bus.emit("group.request_decided", _private=profile.hidden, user_id=req.user_id, user=req.user.display_name, group_id=req.group_id,
              group=req.group.name, kind=req.kind, approved=approve, decided_by=leader.display_name,
              level="success" if approve else "warning",
              summary=f"{leader.display_name} {outcome} {req.user.display_name}'s request to {verb} {req.group.name}")

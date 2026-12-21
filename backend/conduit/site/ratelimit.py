@@ -50,6 +50,14 @@ def _count(key: str, window: int) -> int:
         return 1
 
 
+def user_over_limit(user, name: str, limit: int, window: int) -> bool:
+    """Counts one action of ``user`` under ``name`` and says whether it's past ``limit`` per ``window`` seconds.
+    For actions signed-in members could script (each one notifies people or posts to webhooks)."""
+    if not settings.CONDUIT_RATE_LIMITS:
+        return False
+    return _count(f"conduit:ratelimit:user:{name}:{user.pk}:{int(time.time() // window)}", window) > limit
+
+
 class RateLimitMiddleware:
     def __init__(self, get_response):
         self.get_response = get_response

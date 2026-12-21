@@ -18,6 +18,48 @@ def _clear_cache():
 
 
 @pytest.fixture(autouse=True)
+def no_network(monkeypatch):
+    """Tests never reach the internet (ESI, Discord, zKillboard...): looking up or connecting to anything but this
+    machine fails at once, so a test can't pass or hang on whatever a real server answers. (No leading underscore:
+    the plugins' conftests take core's fixtures with a star import.)"""
+    import ipaddress
+    import socket
+
+    def local(host) -> bool:
+        if host in ("localhost", "", None):
+            return True
+        try:
+            return ipaddress.ip_address(str(host).split("%")[0]).is_loopback
+        except ValueError:
+            return False
+
+    real_connect, real_connect_ex, real_getaddrinfo = socket.socket.connect, socket.socket.connect_ex, socket.getaddrinfo
+
+    def connect(self, address):
+        if isinstance(address, tuple) and not local(address[0]):
+            raise OSError(f"tests may not connect to {address[0]}")
+        return real_connect(self, address)
+
+    def connect_ex(self, address):
+        if isinstance(address, tuple) and not local(address[0]):
+            raise OSError(f"tests may not connect to {address[0]}")
+        return real_connect_ex(self, address)
+
+    def getaddrinfo(host, port=None, *args, **kwargs):
+        name = (host.decode() if isinstance(host, bytes) else str(host or "")).rstrip(".").lower()
+        if name.endswith(".example") or name in ("example.com", "example.org", "example.net"):
+            # Reserved for examples: answer with example.com's documented public address, without asking DNS.
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", int(port or 0)))]
+        if not local(host if not isinstance(host, bytes) else host.decode()):
+            raise socket.gaierror(f"tests may not look up {host}")
+        return real_getaddrinfo(host, port, *args, **kwargs)
+
+    monkeypatch.setattr(socket.socket, "connect", connect)
+    monkeypatch.setattr(socket.socket, "connect_ex", connect_ex)
+    monkeypatch.setattr(socket, "getaddrinfo", getaddrinfo)
+
+
+@pytest.fixture(autouse=True)
 def _no_affiliation_calls(monkeypatch):
     """Linking a character queues an ESI affiliation update; keep tests offline."""
     from conduit.eve import tasks

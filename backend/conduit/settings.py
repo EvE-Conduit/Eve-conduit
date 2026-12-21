@@ -236,6 +236,7 @@ CELERY_BEAT_SCHEDULE = {
 }
 
 NINJA_PAGINATION_PER_PAGE = 50
+NINJA_PAGINATION_MAX_LIMIT = 500
 
 # Warnings and errors are also kept in the database for Administration > Logs (CONDUIT_SERVICE_LOG_DB=false: don't).
 # Plugins get their own log there, which also keeps their messages from CONDUIT_PLUGIN_LOG_LEVEL up.

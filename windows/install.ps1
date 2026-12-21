@@ -389,6 +389,7 @@ Set-ConduitAppLink -Root $InstallRoot -ReleaseDir $target
 if ($installDb) {
     $DatabaseUrl = if ($isMariaDb) { "mysql://conduit:$appPassword@127.0.0.1:$($ports.Database)/conduit" } else { "postgres://conduit:$appPassword@127.0.0.1:$($ports.Database)/conduit" }
 }
+$cachePassword = New-ConduitSecret 40
 Write-EnvFile -Path $p.EnvFile -Header "Written by install.ps1 on $(Get-Date -Format yyyy-MM-dd). Apply changes with: conduit restart" -Values ([ordered]@{
         CONDUIT_SECRET_KEY      = New-ConduitSecret 60
         CONDUIT_TOKEN_KEY       = New-FernetKey
@@ -397,7 +398,7 @@ Write-EnvFile -Path $p.EnvFile -Header "Written by install.ps1 on $(Get-Date -Fo
         CONDUIT_STATIC_ROOT     = $p.Static
         CONDUIT_BIND            = "127.0.0.1:$($ports.App)"
         DATABASE_URL           = $DatabaseUrl
-        REDIS_URL              = "redis://127.0.0.1:$($ports.Cache)/0"
+        REDIS_URL              = "redis://:$cachePassword@127.0.0.1:$($ports.Cache)/0"
         ESI_CLIENT_ID          = $EsiClientId
         ESI_SECRET_KEY         = $EsiSecret
         ESI_USER_AGENT_CONTACT = $Email
@@ -436,6 +437,7 @@ $templateValues = [ordered]@{
     ROOT       = $InstallRoot
     ROOT_FWD   = ConvertTo-ForwardSlashPath $InstallRoot
     CACHE_PORT = $ports.Cache
+    CACHE_PASSWORD = $cachePassword
     DB_DEPEND  = $dbDepend
 }
 foreach ($id in Get-ConduitServiceId -Database $dbKind) {

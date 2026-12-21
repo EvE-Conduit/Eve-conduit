@@ -64,11 +64,23 @@ def django_apps() -> list[str]:
     return [m.app for m in installed().values() if m.app]
 
 
+#: The core task beat runs plugin jobs through (``conduit.celery``); it skips the job while the plugin is off.
+PERIODIC_RUNNER = "conduit.plugins.run_periodic"
+
+
 def beat_schedule() -> dict:
+    """Plugins' beat entries. Each runs through ``PERIODIC_RUNNER``, which starts the plugin's own task only
+    while the plugin is switched on."""
     schedule = {}
     for mid, m in installed().items():
         for name, entry in (m.periodic_tasks or {}).items():
-            schedule[f"{mid}:{name}"] = entry
+            options = dict(entry.get("options") or {})
+            schedule[f"{mid}:{name}"] = {
+                **entry,
+                "task": PERIODIC_RUNNER,
+                "args": (mid, entry["task"], list(entry.get("args") or ()), dict(entry.get("kwargs") or {}), options),
+                "kwargs": {},
+            }
     return schedule
 
 

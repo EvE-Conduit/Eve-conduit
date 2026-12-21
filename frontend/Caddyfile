@@ -1,3 +1,15 @@
+# Request bodies: Caddy reads each one whole (10 MB at most, the same limit as the nginx install) before the app sees
+# it, and gives up on a body or headers that trickle in too slowly. Without that, a few connections sending a body one
+# byte at a time would keep every app worker waiting and take the site down.
+{
+	servers {
+		timeouts {
+			read_header 10s
+			read_body 2m
+		}
+	}
+}
+
 # CONDUIT_DOMAIN=auth.example.com gives automatic HTTPS; the default ":80" serves plain HTTP.
 # CONDUIT_DOMAIN=203.0.113.7 (a public IPv4 address) gets a Let's Encrypt IP address certificate: caddy-entrypoint.sh
 # sets CONDUIT_TLS=ip, which picks the snippet below.
@@ -22,7 +34,12 @@
 
 	@backend path /api/* /sso/* /django-admin* /static/*
 	handle @backend {
-		reverse_proxy web:8000
+		request_body {
+			max_size 10MB
+		}
+		reverse_proxy web:8000 {
+			request_buffers 10MB
+		}
 	}
 
 	handle {
@@ -41,7 +58,7 @@
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		# No script-src here: index.html carries an inline theme script and Vite's inline import map, whose hashes
 		# change with every build. The build puts script-src with those hashes in a <meta> tag instead (vite.config.ts).
-		Content-Security-Policy "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'"
+		Content-Security-Policy "frame-ancestors 'none'; object-src 'none'; base-uri 'self'; form-action 'self'; connect-src 'self'"
 		Permissions-Policy "camera=(), microphone=(), geolocation=()"
 	}
 }

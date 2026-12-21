@@ -15,7 +15,9 @@ case "$1" in
     "$PY" manage.py collectstatic --noinput -v0
     "$PY" manage.py conduit_init
     if [ -n "${CONDUIT_PLUGINS_DIR:-}" ]; then python -I -m conduit.plugins.docker_updater finish "$CONDUIT_PLUGINS_DIR" || true; fi
-    exec "$PY" -m gunicorn conduit.wsgi --bind 0.0.0.0:8000 --workers "${WEB_WORKERS:-3}" --access-logfile - --no-control-socket
+    # Threads: one slow client then holds a single thread, not a whole worker.
+    exec "$PY" -m gunicorn conduit.wsgi --bind 0.0.0.0:8000 --workers "${WEB_WORKERS:-3}" --worker-class gthread \
+      --threads "${WEB_THREADS:-4}" --access-logfile - --no-control-socket
     ;;
   worker)
     # Threads: a sync spends nearly all its time waiting on ESI, so many cheap threads beat a few processes.

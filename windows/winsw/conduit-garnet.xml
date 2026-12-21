@@ -7,7 +7,8 @@
   <name>EvE Conduit Garnet</name>
   <description>Redis-compatible cache and task queue for EvE Conduit (Microsoft Garnet). Lua is required by Celery.</description>
   <executable>{{ROOT}}\bin\garnet\net10.0\GarnetServer.exe</executable>
-  <arguments>--port {{CACHE_PORT}} --bind 127.0.0.1 --lua --memory 512m --index 64m</arguments>
+  <!-- A password: the app keeps pickled data here, so only it may write (this file is readable by administrators only). -->
+  <arguments>--port {{CACHE_PORT}} --bind 127.0.0.1 --lua --memory 512m --index 64m --auth Password --password {{CACHE_PASSWORD}}</arguments>
   <workingdirectory>{{ROOT}}</workingdirectory>
   <env name="CONDUIT_ROOT" value="{{ROOT}}" />
   <env name="DOTNET_gcServer" value="0" />

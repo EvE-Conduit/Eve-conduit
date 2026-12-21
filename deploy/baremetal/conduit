@@ -15,6 +15,8 @@
 #                                         the conduit-update.path watcher, with cron as a backup)
 #   conduit setup-updater                 (re)install that watcher
 #   conduit web-headers                   stop browsers caching the site (older nginx configs; upgrades do it)
+#   conduit cache-password                give Redis/Valkey a password and put it in conduit.env (installs made
+#                                         before 0.5.59 have none; Administration -> Health says so)
 #   conduit ip-cert                       HTTPS for a site on an IP address (no domain): get, install and keep
 #                                         renewing a Let's Encrypt IP address certificate
 #   conduit plugin install <package>      install a plugin (PyPI name, git URL or path)
@@ -105,7 +107,8 @@ install_python() {
   require_root
   load_env
   [[ "${DATABASE_URL:-}" == mysql* ]] && extras="[mysql]"
-  (cd "$release" && "$VENV/bin/python" -I -m pip install --quiet --upgrade "./backend$extras")
+  # Eager: dependencies move to their newest allowed version too, so their security releases arrive with ours.
+  (cd "$release" && "$VENV/bin/python" -I -m pip install --quiet --upgrade --upgrade-strategy eager "./backend$extras")
   constraints=$(pip_constraints)   # after the backend: it pins the version just installed
   if [[ -s "$PLUGINS_FILE" ]]; then
     (cd "$release" && "$VENV/bin/python" -I -m pip install --quiet --upgrade -c "$constraints" -r "$PLUGINS_FILE")
@@ -178,6 +181,44 @@ cmd_web_headers() {
     fi
   done
 }
+
+redis_conf() {
+  local f
+  for f in /etc/redis/redis.conf /etc/redis.conf /etc/valkey/valkey.conf; do [[ -f "$f" ]] && { echo "$f"; return 0; }; done
+  return 1
+}
+
+redis_service() {
+  local s
+  for s in redis-server redis valkey; do systemctl cat "$s" >/dev/null 2>&1 && { echo "$s"; return 0; }; done
+  return 1
+}
+
+ensure_cache_password() {
+  # Prints Redis's password, giving Redis one first if it has none. The app keeps pickled data in Redis, so anyone
+  # who can write there could run code as the app: only the app may.
+  local conf pw
+  conf=$(redis_conf) || die "no Redis or Valkey config found (looked for /etc/redis/redis.conf, /etc/redis.conf, /etc/valkey/valkey.conf)"
+  pw=$(sed -n -E 's/^[[:space:]]*requirepass[[:space:]]+"?([^"[:space:]]+)"?[[:space:]]*$/\1/p' "$conf" | tail -n 1)
+  if [[ -z "$pw" ]]; then
+    pw=$(head -c 48 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 40)
+    printf '\n# Added by EvE Conduit: only the app may write here.\nrequirepass %s\n' "$pw" >> "$conf"
+    systemctl restart "$(redis_service)" >&2 || die "Redis didn't restart after setting its password; see: journalctl -u $(redis_service)"
+  fi
+  python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=""))' "$pw"
+}
+
+cmd_cache_password() {
+  require_root
+  local pw
+  pw=$(ensure_cache_password)
+  grep -q '^REDIS_URL=' "$ENV_FILE" || die "no REDIS_URL line in $ENV_FILE"
+  sed -i -E "s#^REDIS_URL=redis://([^@/]*@)?#REDIS_URL=redis://:$pw@#" "$ENV_FILE"
+  supervisor restart "$SUPERVISOR_GROUP:*"
+  echo "Redis now needs a password; conduit.env has it and the services were restarted."
+}
+
+_cache_password_only() { require_root; ensure_cache_password; }
 
 finish_deploy() {
   manage migrate --noinput
@@ -772,6 +813,8 @@ case "${1:-}" in
   apply-update) cmd_apply_update ;;
   setup-updater) cmd_setup_updater ;;
   web-headers) cmd_web_headers ;;
+  cache-password) cmd_cache_password ;;
+  _cache-password) _cache_password_only ;;
   ip-cert) cmd_ip_cert ;;
   _apply-plugins) shift; cmd_apply_plugins "$@" ;;
   _finish-upgrade) shift; cmd_finish_upgrade "$@" ;;

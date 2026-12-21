@@ -40,12 +40,36 @@ def security_warnings() -> list[dict]:
         warn(8, "These groups give site permissions and are open to any state, so whoever is in them keeps those "
                 f"permissions after leaving the alliance (as a Guest): {', '.join(unlimited)}.",
              "Set Allowed states on each of them (for example Member), so people leave them when they leave.")
+    routes = _self_service_routes()
+    if routes:
+        warn(10, "Anyone allowed may join these groups, and they lead to a group that gives site permissions (as its "
+                 f"leader group, or through a smart group's rules), so a member can join and then take those permissions: "
+                 f"{', '.join(routes)}.",
+             "Close those groups (leaders or admins add members), or remove them as leader groups and from the rules.")
+    if production and _cache_without_password(getattr(settings, "REDIS_URL", "")):
+        warn(9, "Redis (the cache and task queue) has no password. The app keeps pickled data there, so anyone who can "
+                "write to it, such as another account on this server, could run code as the app.",
+             _CACHE_HINTS.get(settings.CONDUIT_INSTALL_KIND, "Give Redis a password and add it to REDIS_URL "
+                                                              "(redis://:PASSWORD@host:6379/0)."))
     return out
 
 
-#: Apps whose permissions reach members' data or the site's settings (plugins' own permissions, such as asking to
-#: join a SIG, are often meant for guests and aren't counted).
-_CORE_APPS = {"auth", "accounts", "access", "corp", "sheet", "site", "external", "events", "audit", "plugins", "updates", "esi"}
+_CACHE_HINTS = {
+    "baremetal": "Run `sudo conduit cache-password`: it gives Redis a password, puts it in conduit.env and restarts.",
+    "docker": "Add REDIS_PASSWORD=<40 random letters and digits> to .env, then run `docker compose up -d`.",
+    "windows": "In the install folder, add `--auth Password --password <40 random letters and digits>` to the arguments "
+               "in services\\conduit-garnet.xml, set REDIS_URL=redis://:<that password>@127.0.0.1:<port>/0 in conduit.env, "
+               "then run `Restart-Service conduit-garnet` and `conduit restart` in an administrator PowerShell.",
+}
+
+
+def _cache_without_password(url: str) -> bool:
+    """True for a redis:// URL with no password; unix sockets and empty URLs (no Redis) are left alone."""
+    from urllib.parse import urlsplit
+
+    if not (url or "").startswith(("redis://", "rediss://")):
+        return False
+    return not urlsplit(url).password
 
 
 def _unlimited_staff_groups() -> list[str]:
@@ -53,12 +77,23 @@ def _unlimited_staff_groups() -> list[str]:
     try:
         from django.contrib.auth.models import Group
 
+        from conduit.access.services import STAFF_APPS
+
         return sorted(
-            Group.objects.filter(permissions__content_type__app_label__in=_CORE_APPS)
+            Group.objects.filter(permissions__content_type__app_label__in=STAFF_APPS)
             .exclude(profile__allowed_states__isnull=False)
             .values_list("name", flat=True)
             .distinct()
         )
+    except Exception:  # noqa: BLE001 - checks run before migrate too
+        return []
+
+
+def _self_service_routes() -> list[str]:
+    try:
+        from conduit.access.services import self_service_routes
+
+        return self_service_routes()
     except Exception:  # noqa: BLE001 - checks run before migrate too
         return []
 

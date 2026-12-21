@@ -121,8 +121,9 @@ def _queue(event: bus.Event):
 
     data = apply(event.as_dict())
     for hook_id, events in Webhook.objects.filter(enabled=True).values_list("pk", "events"):
-        # "Every event" leaves out private ones (one member's notifications, leadership-only announcements).
-        if (not events and not bus.is_private(event.name)) or event.name in events:
+        # "Every event" leaves out private ones (one member's notifications, leadership-only announcements, hidden
+        # groups' members).
+        if (not events and not (bus.is_private(event.name) or event.private)) or event.name in events:
             deliver.delay(hook_id, data)
 
 

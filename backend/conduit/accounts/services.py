@@ -326,7 +326,8 @@ def move_characters(actor: User, source: User, target: User, character_ids: list
         fields.append("main_character")
     if emptied:
         source.is_active = False
-        fields.append("is_active")
+        source.state = None  # a switched-off account is nobody's member: it mustn't count (or list) as one
+        fields += ["is_active", "state"]
     if fields:
         source.save(update_fields=fields)
     # Merging (every character moved): optionally the person's records too, so nothing stays on the dead account.

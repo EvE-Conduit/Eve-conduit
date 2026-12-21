@@ -527,6 +527,29 @@ def test_groups_giving_site_permissions_to_any_state_are_flagged():
     assert flagged() == []
 
 
+@pytest.mark.parametrize(
+    ("url", "warned"),
+    [
+        ("redis://127.0.0.1:6379/0", True),
+        ("redis://:@redis:6379/0", True),  # docker-compose with an empty REDIS_PASSWORD
+        ("redis://:s3cret@127.0.0.1:6379/0", False),
+        ("redis://default:s3cret@127.0.0.1:6379/0", False),
+        ("", False),  # no Redis at all (development)
+    ],
+)
+def test_a_cache_without_a_password_is_flagged(settings, url, warned):
+    """The app unpickles what it reads from Redis: an open Redis lets a local user run code as the app."""
+    from conduit.site.checks import security_warnings
+
+    settings.DEBUG = False
+    settings.REDIS_URL = url
+    settings.CONDUIT_INSTALL_KIND = "baremetal"
+    w = [w for w in security_warnings() if w["id"] == "conduit.W009"]
+    assert bool(w) is warned
+    if warned:
+        assert "conduit cache-password" in w[0]["hint"]
+
+
 @pytest.mark.django_db
 def test_security_warnings_are_deploy_checks_only():
     """Ordinary management commands (migrate...) must not print them: installers treat stderr as failure."""

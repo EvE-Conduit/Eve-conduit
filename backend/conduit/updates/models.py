@@ -31,6 +31,8 @@ class UpdateState(models.Model):
     download_size = models.BigIntegerField(default=0)
     download_received = models.BigIntegerField(default=0)
     download_error = models.CharField(max_length=300, blank=True)
+    #: When the current download started; one still "downloading" long after this has died.
+    download_started_at = models.DateTimeField(null=True, blank=True)
 
     install_state = models.CharField(max_length=12, choices=Install.choices, default=Install.NONE)
     install_version = models.CharField(max_length=20, blank=True)
