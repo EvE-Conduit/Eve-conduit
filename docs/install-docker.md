@@ -229,7 +229,7 @@ Answer the questions. Press **Enter** after each answer.
 1. **"How will members reach the site?"** → **Choose [1/2/3] [1]:** press **Enter** (that picks 1, a domain
    name).
 2. **"Domain name:"** → type `auth.YOURDOMAIN.com` (your name, without `https://`).
-3. **"Your email address (Let's Encrypt and CCP's ESI contact):"** → type your real email address. CCP asks
+3. **"Your email address (CCP sees it as the contact for this site's ESI requests):"** → type your real email address. CCP asks
    every site that talks to EVE's servers to name a contact; this is it.
 4. **"Client ID:"** → **just press Enter** and leave it empty. You will paste the Client ID and Secret Key into
    your website instead, in a moment. (The installer shows the callback URL here again; it should match what

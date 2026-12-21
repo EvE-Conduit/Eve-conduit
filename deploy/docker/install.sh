@@ -8,7 +8,7 @@
 # Every question can be answered on the command line instead:
 #   --domain NAME          public hostname, or the server's public IPv4 address (automatic HTTPS)
 #   --http ADDRESS         no HTTPS: serve plain HTTP at this address (e.g. 192.168.1.10), for a LAN or a test
-#   --email ADDRESS        contact for Let's Encrypt and CCP's ESI user agent
+#   --email ADDRESS        contact CCP sees in the site's ESI requests (its user agent)
 #   --esi-client-id ID     EVE application (optional; the setup wizard asks for it otherwise)
 #   --esi-secret KEY
 #   --no-start             write .env but don't build or start anything
@@ -106,9 +106,9 @@ else
 fi
 SITE_URL="$SCHEME://$HOST"
 
-[[ -n "$EMAIL" ]] || ask EMAIL "Your email address (Let's Encrypt and CCP's ESI contact)"
+[[ -n "$EMAIL" ]] || ask EMAIL "Your email address (CCP sees it as the contact for this site's ESI requests)"
 [[ "$EMAIL" == *@*.* ]] || die "$EMAIL doesn't look like an email address"
-[[ "$EMAIL" != *@example.com ]] || die "Let's Encrypt refuses example.com addresses; use a real one"
+[[ "$EMAIL" != *@example.com ]] || die "example.com isn't a real address; use one CCP can reach you at"
 
 if [[ -z "$ESI_ID" && $ASSUME_YES -eq 0 ]]; then
   echo
