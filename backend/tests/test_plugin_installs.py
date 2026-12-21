@@ -132,9 +132,20 @@ def test_pip_constraints_pin_conduit_to_the_installed_version(capsys):
     """Every plugin install passes this to pip so "conduit" can never come from PyPI."""
     from importlib.metadata import version
 
-    assert installer.pip_constraints() == f"conduit=={version('conduit')}\n"
+    lines = installer.pip_constraints().splitlines()
+    assert lines[0] == f"conduit=={version('conduit')}"
     assert installer.main(["constraints"]) == 0
     assert capsys.readouterr().out == installer.pip_constraints()
+
+
+def test_pip_constraints_pin_everything_the_backend_depends_on():
+    """A plugin install can't move a package the release's lock put there: Django, its dependencies' dependencies,
+    and the packages of extras (celery[redis] brings redis)."""
+    from importlib.metadata import version
+
+    pins = dict(line.split("==") for line in installer.pip_constraints().splitlines())
+    for name in ("django", "asgiref", "sqlparse", "httpx", "httpcore", "celery", "kombu", "redis", "cryptography"):
+        assert pins[name] == version(name), name
 
 
 # --- the updater's planning step --------------------------------------------------------------------------

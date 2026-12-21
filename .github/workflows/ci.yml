@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: "17 6 * * 1"
 
 permissions:
   contents: read
@@ -16,6 +18,8 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.13"
+      # The versions that ship: the hashed lock first, so the install below keeps them.
+      - run: pip install --require-hashes --no-deps -r backend/requirements.lock
       - run: pip install -e "backend[dev]" -e plugins/conduit-example -e plugins/conduit-moons -e plugins/conduit-recruitment -e plugins/conduit-srp -e plugins/conduit-discord -e plugins/conduit-announcements -e plugins/conduit-fleets -e plugins/conduit-skillplans -e plugins/conduit-doctrines -e plugins/conduit-mentors -e plugins/conduit-buyback -e plugins/conduit-leaderboard -e plugins/conduit-timers -e plugins/conduit-mumble -e plugins/conduit-teamspeak -e plugins/conduit-wiki -e plugins/conduit-ops -e plugins/conduit-tax -e plugins/conduit-blacklist -e plugins/conduit-freight -e plugins/conduit-store -e plugins/conduit-stock -e plugins/conduit-inactivity -e plugins/conduit-projects -e plugins/conduit-structures -e plugins/conduit-spycheck -e plugins/conduit-capitals -e plugins/conduit-finance -e plugins/conduit-blueprints -e plugins/conduit-pi -e plugins/conduit-tracking -e plugins/conduit-tickets -e plugins/conduit-secretsanta -e plugins/conduit-sigs
       - run: python -m pytest -q
         working-directory: backend
@@ -25,6 +29,20 @@ jobs:
       - name: No missing migrations
         run: CONDUIT_DEBUG=1 python manage.py makemigrations --check --dry-run
         working-directory: backend
+
+  # The locked dependencies against the advisory databases. This fails as soon as a package in a lock has a known
+  # vulnerability, even with no change here: refresh with scripts/lock-deps.sh and release.
+  dependencies:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: "3.13"
+      - run: pip install pip-audit==2.10.1
+      - run: pip-audit --progress-spinner off --disable-pip --require-hashes -r backend/requirements.lock -r backend/requirements-mysql.lock -r backend/requirements-windows.lock
 
   frontend:
     runs-on: ubuntu-latest

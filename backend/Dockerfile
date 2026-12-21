@@ -1,5 +1,5 @@
 # Build context is the repository root (see docker-compose.yml).
-FROM python:3.13-slim
+FROM python:3.13-slim@sha256:608ead88b4be5e5f73e861b3fc7cc07076c9565a907051140a252e4d7be36534
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -11,9 +11,13 @@ WORKDIR /app
 # git: plugins installed from Administration may come from git URLs (CONDUIT_PLUGIN_URLS).
 RUN apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
 
+# Exactly the dependencies this release was tested with, each file checked against the hash in the lock; then the
+# backend itself, built by the locked setuptools.
+COPY backend/requirements.lock ./
+RUN pip install --require-hashes --no-deps -r requirements.lock
 COPY backend/pyproject.toml backend/manage.py backend/README.md ./
 COPY backend/conduit ./conduit
-RUN pip install .
+RUN pip install --no-deps --no-build-isolation .
 
 # Plugins: anything listed in requirements-plugins.txt (PyPI names, git URLs or paths relative to /app). They depend
 # on "conduit" by name, and PyPI has an unrelated package called conduit: the constraint pins it to the one above.

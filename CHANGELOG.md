@@ -3,6 +3,21 @@
 Each release's section below becomes its notes on GitHub and in Administration → Updates.
 Versions follow `MAJOR.MINOR.PATCH`.
 
+## Unreleased
+
+### Security
+- **Pinned dependencies:** every Python package the backend needs is now pinned to an exact version and the hash of
+  its files (`backend/requirements.lock`). The Linux, Windows and Docker installers install exactly that and refuse
+  anything else, so a hijacked package release can't reach a server. Plugin installs can't change those packages
+  either.
+  - This replaces 0.5.59's "upgrade every dependency" step: dependency security fixes now arrive with EvE Conduit
+    releases.
+  - Docker's base images (Python, Node, Caddy, PostgreSQL, Redis) are pinned by digest too.
+  - `scripts/lock-deps.sh` refreshes the locks and digests before each release. CI checks the locks against the
+    advisory databases every week.
+- **Dependencies:** moved to their current releases, including Django Ninja 1.8, Celery 5.7, the Redis client 8,
+  httpx 0.29 and gunicorn 27. The full test suite passes on exactly these versions.
+
 ## 0.5.59
 
 Fixes from a second full security review before going live, and from a third full audit (proof tests for every

@@ -30,6 +30,12 @@ to re-encrypt everything with it. Then the old key can be removed from `CONDUIT_
 
 ## Built-in protections
 
+- **Pinned dependencies.** Every release ships `backend/requirements.lock` (plus `-mysql` and `-windows`): each
+  Python package at an exact version with the SHA-256 of its files. The Linux, Windows and Docker installers install
+  exactly that and refuse any file whose hash differs, so a hijacked package release can't reach your server. A
+  plugin install can't move those packages either. Docker's base images are pinned by digest. The other side of
+  this: security fixes to dependencies arrive with EvE Conduit releases, so keep updating. The project's CI checks
+  the locks against the advisory databases every week.
 - **Rate limits** (per IP, shared across processes via Redis): EVE login and callback 40 per 5 minutes, the setup
   code 5 attempts per 15 minutes, the Django back-office login 20 per 10 minutes, and after 30 failed API-key
   attempts in 10 minutes that address gets `429`. `CONDUIT_RATE_LIMITS=false` switches them off when the proxy

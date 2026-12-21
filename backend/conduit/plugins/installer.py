@@ -31,7 +31,7 @@ import os
 import re
 import sys
 from datetime import UTC, datetime
-from importlib.metadata import PackageNotFoundError, distributions, version as dist_version
+from importlib.metadata import PackageNotFoundError, distribution, distributions, version as dist_version
 from pathlib import Path
 
 from conduit import __version__
@@ -238,15 +238,77 @@ def write_result(updates: Path, request_id: str, status: str, message: str, owne
                                               "at": datetime.now(UTC).isoformat()}, owner)
 
 
+def _canonical(name: str) -> str:
+    return re.sub(r"[-_.]+", "-", name).lower()
+
+
+def _dependency_pins(root: str = "conduit") -> dict[str, str]:
+    """Every installed distribution ``root`` depends on, directly or not, with its installed version. Requirements
+    of extras count when the extra's packages are installed (``conduit[mysql]``), and markers are evaluated for
+    this machine."""
+    from packaging.requirements import Requirement
+
+    pins: dict[str, str] = {}
+    todo: list[tuple[str, frozenset[str]]] = [(root, frozenset())]
+    seen: set[tuple[str, frozenset[str]]] = set()
+    while todo:
+        name, extras = todo.pop()
+        if (name, extras) in seen:
+            continue
+        seen.add((name, extras))
+        try:
+            dist = distribution(name)
+        except PackageNotFoundError:
+            continue
+        extras_here = {""} | set(extras) | set(_installed_extras(dist))
+        for line in dist.requires or []:
+            req = Requirement(line)
+            if req.marker and not any(req.marker.evaluate({"extra": e}) for e in extras_here):
+                continue
+            try:
+                pins[_canonical(req.name)] = dist_version(req.name)
+            except PackageNotFoundError:
+                continue
+            todo.append((req.name, frozenset(req.extras)))
+    pins.pop(_canonical(root), None)
+    return pins
+
+
+def _installed_extras(dist) -> list[str]:
+    """The extras of ``dist`` whose requirements are all installed (``mysql`` once mysqlclient is there)."""
+    from packaging.requirements import Requirement
+
+    out = []
+    for extra in dist.metadata.get_all("Provides-Extra") or []:
+        reqs = [Requirement(r) for r in dist.requires or []]
+        mine = [r for r in reqs if r.marker and r.marker.evaluate({"extra": extra}) and not r.marker.evaluate({"extra": ""})]
+        if mine and all(_installed(r.name) for r in mine):
+            out.append(extra)
+    return out
+
+
+def _installed(name: str) -> bool:
+    try:
+        distribution(name)
+        return True
+    except PackageNotFoundError:
+        return False
+
+
 def pip_constraints() -> str:
-    """Constraints every pip run that installs plugins must get (``-c``). Plugins depend on ``conduit`` by name,
-    and PyPI has an unrelated package called conduit: pinned to the version installed here, pip can only satisfy
-    the dependency with that install and never downloads a stranger's package in its place."""
+    """Constraints every pip run that installs plugins must get (``-c``).
+
+    Plugins depend on ``conduit`` by name, and PyPI has an unrelated package called conduit: pinned to the version
+    installed here, pip can only satisfy the dependency with that install and never downloads a stranger's package
+    in its place. Everything the backend depends on is pinned to its installed version too: the installers put the
+    release's hashed lock there, and a plugin install must not move those packages (it fails instead, naming the
+    clash)."""
     try:
         installed = dist_version("conduit")
     except PackageNotFoundError:
         installed = __version__
-    return f"conduit=={installed}\n"
+    lines = [f"conduit=={installed}"] + [f"{name}=={v}" for name, v in sorted(_dependency_pins().items())]
+    return "\n".join(lines) + "\n"
 
 
 def main(argv: list[str]) -> int:

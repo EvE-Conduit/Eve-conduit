@@ -103,12 +103,21 @@ install_python() {
   # Runs as root: the venv is root-owned so the service can't modify its own code.
   # python -I everywhere root runs pip: without it Python would import modules from the folder the command was
   # started in (sudo conduit ... from /tmp), ahead of its own.
-  local release="$1" extras="" constraints
+  local release="$1" extras="" constraints locks
   require_root
   load_env
   [[ "${DATABASE_URL:-}" == mysql* ]] && extras="[mysql]"
-  # Eager: dependencies move to their newest allowed version too, so their security releases arrive with ours.
-  (cd "$release" && "$VENV/bin/python" -I -m pip install --quiet --upgrade --upgrade-strategy eager "./backend$extras")
+  if [[ -f "$release/backend/requirements.lock" ]]; then
+    # Exactly the dependencies this release was tested with, each file checked against the hash in the lock: a
+    # hijacked package release can't reach the server. setuptools (in the lock) builds the backend itself.
+    locks=(-r backend/requirements.lock)
+    [[ -n "$extras" ]] && locks+=(-r backend/requirements-mysql.lock)
+    (cd "$release" && "$VENV/bin/python" -I -m pip install --quiet --require-hashes --no-deps "${locks[@]}")
+    (cd "$release" && "$VENV/bin/python" -I -m pip install --quiet --upgrade --no-deps --no-build-isolation ./backend)
+  else
+    # A release from before 0.5.60 (rolling back): no lock. Eager: dependencies move to their newest allowed version.
+    (cd "$release" && "$VENV/bin/python" -I -m pip install --quiet --upgrade --upgrade-strategy eager "./backend$extras")
+  fi
   constraints=$(pip_constraints)   # after the backend: it pins the version just installed
   if [[ -s "$PLUGINS_FILE" ]]; then
     (cd "$release" && "$VENV/bin/python" -I -m pip install --quiet --upgrade -c "$constraints" -r "$PLUGINS_FILE")

@@ -956,10 +956,22 @@ function Install-ConduitPythonPackage {
     $env:TMP = $p.Tmp
     Push-Location $ReleaseDir
     try {
-        # Not --quiet: pip's "Collecting ..." lines and download bars are the progress indicator. Eager: dependencies
-        # move to their newest allowed version too, so their security releases arrive with ours.
-        Invoke-NativeCommand -FilePath $python -ArgumentList @('-m', 'pip', 'install', '--upgrade', '--upgrade-strategy', 'eager', '--disable-pip-version-check', $backend, 'waitress>=3') `
-            -FailMessage 'Installing the EvE Conduit backend failed' | Out-Host
+        # Not --quiet: pip's "Collecting ..." lines and download bars are the progress indicator.
+        if (Test-Path -LiteralPath (Join-Path $ReleaseDir 'backend\requirements.lock')) {
+            # Exactly the dependencies this release was tested with, each file checked against the hash in the lock:
+            # a hijacked package release can't reach the server. setuptools (in the lock) builds the backend itself.
+            $locks = @('-r', 'backend\requirements.lock', '-r', 'backend\requirements-windows.lock')
+            if ($MariaDb) { $locks += @('-r', 'backend\requirements-mysql.lock') }
+            Invoke-NativeCommand -FilePath $python -ArgumentList (@('-m', 'pip', 'install', '--require-hashes', '--no-deps', '--disable-pip-version-check') + $locks) `
+                -FailMessage 'Installing the EvE Conduit backend failed' | Out-Host
+            Invoke-NativeCommand -FilePath $python -ArgumentList @('-m', 'pip', 'install', '--upgrade', '--no-deps', '--no-build-isolation', '--disable-pip-version-check', '.\backend') `
+                -FailMessage 'Installing the EvE Conduit backend failed' | Out-Host
+        }
+        else {
+            # A release from before 0.5.60: no lock. Eager: dependencies move to their newest allowed version too.
+            Invoke-NativeCommand -FilePath $python -ArgumentList @('-m', 'pip', 'install', '--upgrade', '--upgrade-strategy', 'eager', '--disable-pip-version-check', $backend, 'waitress>=3') `
+                -FailMessage 'Installing the EvE Conduit backend failed' | Out-Host
+        }
         # After the backend: the constraint pins the version just installed.
         $constraints = Get-ConduitPipConstraintFile -Root $Root
         if ((Test-Path -LiteralPath $p.Plugins) -and (Get-PluginRequirement $p.Plugins)) {

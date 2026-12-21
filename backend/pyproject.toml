@@ -24,6 +24,8 @@ dependencies = [
 # MariaDB/MySQL driver. Needs a C compiler and the MariaDB client headers (build-essential, libmariadb-dev).
 mysql = ["mysqlclient>=2.2"]
 dev = ["pytest>=8", "pytest-django>=4.9"]
+# Windows serves the app with waitress (gunicorn needs fork).
+windows = ["waitress>=3"]
 
 [project.entry-points."conduit.plugins"]
 # First-party modules register here exactly like third-party ones, e.g.:
