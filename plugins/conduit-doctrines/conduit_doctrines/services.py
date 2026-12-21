@@ -408,8 +408,16 @@ def save_to_eve(fit: Fit, character_id: int, user) -> int:
     return int((data or {}).get("fitting_id") or 0)
 
 
+#: EVE has about 500 skills; more rows than this can only be a mistake or an attempt to load the server.
+MAX_SKILL_ROWS = 1000
+
+
 def clean_recommended(raw) -> list[list[int]]:
     out, seen = [], set()
+    if not isinstance(raw, list | tuple | type(None)):
+        raise DoctrineError("Recommended skills must be [skill, level] pairs")
+    if raw and len(raw) > MAX_SKILL_ROWS:
+        raise DoctrineError(f"At most {MAX_SKILL_ROWS} recommended skills")
     for row in raw or []:
         try:
             sid, level = int(row[0]), int(row[1])
@@ -417,6 +425,8 @@ def clean_recommended(raw) -> list[list[int]]:
             raise DoctrineError("Recommended skills must be [skill, level] pairs") from None
         if not 1 <= level <= 5:
             raise DoctrineError("Skill levels are 1 to 5")
+        if not 0 < sid < 2**31:
+            raise DoctrineError("Some recommended skills aren't skills")
         if sid not in seen:
             seen.add(sid)
             out.append([sid, level])

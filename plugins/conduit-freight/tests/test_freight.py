@@ -253,6 +253,20 @@ def test_managers_run_services(customer, boss, api_client, monkeypatch):
     assert not Service.objects.exists()
 
 
+def test_manual_sync_is_once_a_minute(service, boss, api_client, monkeypatch):
+    from django.core.cache import cache
+
+    from conduit_freight import tasks
+
+    cache.clear()
+    queued = []
+    monkeypatch.setattr(tasks.sync_owner_contracts, "delay", queued.append)
+    api_client.force_login(boss)
+    assert api_client.call("post", f"/api/p/freight/manage/services/{service.pk}/sync").status_code == 200
+    assert api_client.call("post", f"/api/p/freight/manage/services/{service.pk}/sync").status_code == 429
+    assert queued == [service.owner_id]
+
+
 def test_public_calculator(service, client):
     r = jita_amarr(service)
     assert client.get("/api/public/p/freight/services").json()["services"] == []

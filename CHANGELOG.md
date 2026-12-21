@@ -30,7 +30,12 @@ Fixes from a second full security review before going live.
 - **SIGs 1.0.2:** removals after state changes wait for the 30-minute check, so the safety brake also holds when a
   whole corporation drops out at once. An invite opens the person's character sheets to vetters only once they take
   part. Hidden requirements stay hidden from people who may not ask. A stage group anyone may join is refused.
-- **Buyback 1.2.6:** very long pasted lines can no longer tie up the server (public quote page included).
+- **Buyback 1.2.6:** very long pasted lines can no longer tie up the server (public quote page included). A contract
+  that uses another member's tracking number is no longer linked to their quote (it won't show on their page or
+  notify them); managers see it flagged instead.
+- **Freight 1.0.4:** "Read contracts now" works at most once a minute per owner.
+- **Doctrines 1.1.1, Skill Plans 1.0.4:** oversized skill lists and impossible skill ids are refused with a message
+  instead of an error.
 - **Fleets 1.2.5:** long runs of line breaks in a fleet's message of the day are handled quickly.
 
 ## 0.5.58

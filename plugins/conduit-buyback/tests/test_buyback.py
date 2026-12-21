@@ -449,6 +449,24 @@ def test_contracts_are_matched_and_checked(program, seller, boss, offline):
     assert services.my_contracts(seller)["totals"]["sold_value"] == 3600.0
 
 
+def test_a_contract_with_someone_elses_tracking_number_is_not_theirs(program, seller, boss, corp, offline):
+    number = services.quote(program, "Tritanium 1000", user=seller)["quote"]["tracking_number"]
+    make_user(90000077, "Copycat", corporation=corp)
+    esi = FakeEsi({
+        f"/corporations/{CORP_ID}/contracts": [row(1, number, 3600, issuer=90000077)],
+        f"/corporations/{CORP_ID}/contracts/1/items": items((TRITANIUM, 1000)),
+    })
+    owner = boss.main_character.pk
+    contracts.sync_owner(owner, client=esi)
+    c = Contract.objects.get(contract_id=1)
+    assert c.quote is None and c.program == program and [p["code"] for p in c.problems] == ["someone_elses_quote"]
+    assert services.my_contracts(seller)["quotes"][0]["contract"] is None
+    esi.routes[f"/corporations/{CORP_ID}/contracts"][0] = {**row(1, number, 3600, issuer=90000077, status="finished"),
+                                                          "date_completed": timezone.now().strftime("%Y-%m-%dT%H:%M:%SZ")}
+    contracts.sync_owner(owner, client=esi)
+    assert not Notification.objects.filter(user=seller).exists()
+
+
 def test_duplicate_contracts_for_one_quote(program, seller, boss, offline):
     number = services.quote(program, "Tritanium 1000", user=seller)["quote"]["tracking_number"]
     esi = FakeEsi({

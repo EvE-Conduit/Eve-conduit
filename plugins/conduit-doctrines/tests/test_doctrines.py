@@ -334,3 +334,12 @@ def test_fits_without_a_doctrine_are_shown(people, api_client):
     d = Doctrine.objects.create(name="Rifters")
     DoctrineFit.objects.create(doctrine=d, fit_id=fit["id"])
     assert api_client.call("get", "/api/p/doctrines").json()["fits"] == []
+
+
+def test_recommended_skills_refuse_huge_lists_and_ids():
+    with pytest.raises(services.DoctrineError, match="At most"):
+        services.clean_recommended([[3300, 1]] * (services.MAX_SKILL_ROWS + 1))
+    with pytest.raises(services.DoctrineError, match="aren't skills"):
+        services.clean_recommended([[10**30, 1]])
+    with pytest.raises(services.DoctrineError, match="pairs"):
+        services.clean_recommended({"3300": 1})

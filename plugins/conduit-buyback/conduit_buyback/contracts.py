@@ -152,10 +152,19 @@ def sync_owner(character_id: int, client=None) -> dict:
     quotes = {q.tracking_number.lower(): q for q in Quote.objects.filter(
         tracking_number__in=[n for _, _, ns in wanted for n in ns]).select_related("program", "user")}
     # Tracking numbers are stored in lower case; titles are matched in lower case too.
+    # A member's quote only counts for contracts one of their own characters made: otherwise anyone could put another
+    # member's tracking number on a contract, which would then show on that member's page and notify them.
+    from conduit.accounts.models import Character
+
+    owners = dict(Character.objects.filter(pk__in={row["issuer_id"] for row, _, _ in wanted}).values_list("pk", "user_id"))
     seen_new = 0
     touched = []
+    foreign = set()
     for row, source, numbers in wanted:
         quote = next((quotes[n] for n in numbers if n in quotes), None)
+        if quote is not None and quote.user_id and owners.get(row["issuer_id"]) != quote.user_id:
+            foreign.add(row["contract_id"])
+            program_of_quote, quote = quote.program, None
         c = known.get(row["contract_id"])
         created = c is None
         old_status = None if created else c.status
@@ -175,6 +184,8 @@ def sync_owner(character_id: int, client=None) -> dict:
         c.date_completed = _dt(row.get("date_completed"))
         if quote:
             c.quote, c.program = quote, quote.program
+        elif c.contract_id in foreign:
+            c.quote, c.program = None, program_of_quote
         elif created:
             # A prefix but no quote: file it under the owner's program with that prefix.
             title = c.title.lower()
@@ -187,7 +198,11 @@ def sync_owner(character_id: int, client=None) -> dict:
 
     for c, created, old_status in touched:
         duplicate = bool(c.quote_id and Contract.objects.filter(quote_id=c.quote_id, contract_id__lt=c.contract_id).exists())
-        c.problems = check(c, c.quote, c.program, duplicate)
+        if c.contract_id in foreign:
+            c.problems = [problem("someone_elses_quote", "Uses the tracking number of a quote another member made: "
+                                  "the issuer isn't one of their characters. Compare the items before accepting.")]
+        else:
+            c.problems = check(c, c.quote, c.program, duplicate)
         c.save(update_fields=["problems", "updated_at"])
     ensure_eve_names({c.issuer_id for c, _, _ in touched} | {c.issuer_corporation_id for c, _, _ in touched if c.issuer_corporation_id})
     try:

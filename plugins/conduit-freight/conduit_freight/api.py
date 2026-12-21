@@ -154,13 +154,18 @@ def delete_service(request, service_id: int):
 
 @router.post("/manage/services/{service_id}/sync")
 def sync_now(request, service_id: int):
-    """Read the owner's contracts now instead of waiting for the next run."""
+    """Read the owner's contracts now instead of waiting for the next run (at most once a minute per owner, so
+    repeated clicks can't queue up ESI calls)."""
+    from django.core.cache import cache
+
     from .tasks import sync_owner_contracts
 
     _manager(request)
     s = _service(service_id)
     if not s.owner_id:
         raise HttpError(409, "The service has no owner")
+    if not cache.add(f"freight:sync:{s.owner_id}", 1, timeout=60):
+        raise HttpError(429, "Contracts were read less than a minute ago; try again shortly")
     sync_owner_contracts.delay(s.owner_id)
     return {"ok": True}
 

@@ -169,3 +169,12 @@ def test_group_rule(people):
         "Completed the skill plan “Guns” on their main"
     with pytest.raises(rules.RuleError):
         rules.validate_ruleset({"rules": [{"type": "skillplan_complete", "params": {"plan": 999, "scope": "any"}}]})
+
+
+def test_plans_refuse_huge_lists_and_ids():
+    from conduit_skillplans import services
+
+    with pytest.raises(services.PlanError, match="at most"):
+        services.normalise([[3300, 1]] * (services.MAX_SKILL_ROWS + 1))
+    with pytest.raises(services.PlanError, match="aren't skills"):
+        services.normalise([[10**30, 1]])

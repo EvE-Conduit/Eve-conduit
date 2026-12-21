@@ -41,9 +41,15 @@ def can_edit(user, plan: SkillPlan) -> bool:
     return can_manage(user) if plan.shared else plan.owner_id == user.pk
 
 
+#: EVE has about 500 skills at 5 levels each; more rows than this can only be a mistake or an attempt to load the server.
+MAX_SKILL_ROWS = 2500
+
+
 def normalise(skills) -> list[list[int]]:
     """Wanted skill levels to ordered plan steps (prerequisites first). Unknown skills are an error."""
     targets = []
+    if skills and len(skills) > MAX_SKILL_ROWS:
+        raise PlanError(f"A plan takes at most {MAX_SKILL_ROWS} skills")
     for item in skills or []:
         try:
             sid, level = int(item[0]), int(item[1])
@@ -51,6 +57,8 @@ def normalise(skills) -> list[list[int]]:
             raise PlanError("Each skill must be [skill id, level]") from None
         if not 1 <= level <= 5:
             raise PlanError("Levels go from 1 to 5")
+        if not 0 < sid < 2**31:
+            raise PlanError("Some of those aren't skills")
         targets.append((sid, level))
     info = training.skill_info(s for s, _ in targets)
     unknown = {s for s, _ in targets} - info.keys()
