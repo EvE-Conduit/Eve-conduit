@@ -137,6 +137,43 @@ Describe 'Assert-FileHash' {
     }
 }
 
+Describe 'Invoke-ConduitDownload' {
+    BeforeAll {
+        $script:dest = Join-Path ([IO.Path]::GetTempPath()) "conduit-dl-$([guid]::NewGuid()).bin"
+        $script:good = 'right bytes'
+        $probe = Join-Path ([IO.Path]::GetTempPath()) "conduit-dl-$([guid]::NewGuid()).bin"
+        Set-Content -LiteralPath $probe -Value $script:good -NoNewline
+        $script:goodHash = (Get-FileHash $probe -Algorithm SHA256).Hash.ToLower()
+        Remove-Item -LiteralPath $probe
+        Mock -ModuleName Conduit Get-ConduitDownload { @{ Url = 'https://example.invalid/tool.exe'; Sha256 = $script:goodHash } }
+        Mock -ModuleName Conduit Start-Sleep { }
+    }
+    AfterEach { Remove-Item -LiteralPath $script:dest -ErrorAction SilentlyContinue }
+
+    It 'tries again after a bad copy and keeps the good one' {
+        $script:calls = 0
+        Mock -ModuleName Conduit Invoke-WebRequest {
+            $script:calls++
+            $text = if ($script:calls -eq 1) { 'wrong bytes' } else { $script:good }
+            Set-Content -LiteralPath $OutFile -Value $text -NoNewline
+        }
+        { Invoke-ConduitDownload -Name 'tool' -Destination $script:dest } | Should -Not -Throw
+        $script:calls | Should -Be 2
+        Get-Content -LiteralPath $script:dest -Raw | Should -Be $script:good
+    }
+
+    It 'gives up after three bad copies and leaves no file' {
+        $script:calls = 0
+        Mock -ModuleName Conduit Invoke-WebRequest {
+            $script:calls++
+            Set-Content -LiteralPath $OutFile -Value 'wrong bytes' -NoNewline
+        }
+        { Invoke-ConduitDownload -Name 'tool' -Destination $script:dest } | Should -Throw '*Checksum mismatch*'
+        $script:calls | Should -Be 3
+        Test-Path $script:dest | Should -BeFalse
+    }
+}
+
 Describe 'Release helpers' {
     It 'reads the VERSION file and plugin list' {
         $dir = Join-Path ([IO.Path]::GetTempPath()) "conduit-rel-$([guid]::NewGuid())"

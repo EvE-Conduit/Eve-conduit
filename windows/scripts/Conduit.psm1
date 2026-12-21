@@ -195,8 +195,20 @@ function Invoke-ConduitDownload {
     $item = Get-ConduitDownload $Name
     Write-Verbose "Downloading $($item.Url)"
     $ProgressPreference = 'SilentlyContinue'  # the progress bar makes Invoke-WebRequest very slow
-    Invoke-WebRequest -Uri $item.Url -OutFile $Destination -UseBasicParsing
-    Assert-FileHash -Path $Destination -Sha256 $item.Sha256
+    # Three tries: a download that breaks off, or a CDN that hands out a bad copy now and then, shouldn't fail the
+    # whole install. Every copy is still checked; a file that never matches is never used.
+    for ($try = 1; ; $try++) {
+        try {
+            Invoke-WebRequest -Uri $item.Url -OutFile $Destination -UseBasicParsing
+            Assert-FileHash -Path $Destination -Sha256 $item.Sha256
+            return
+        }
+        catch {
+            if ($try -ge 3) { throw }
+            Write-Verbose "Download of $Name failed ($($_.Exception.Message)); trying again"
+            Start-Sleep -Seconds (5 * $try)
+        }
+    }
 }
 
 function ConvertTo-ForwardSlashPath {
