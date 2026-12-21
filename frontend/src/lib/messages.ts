@@ -3,6 +3,7 @@ export const SSO_ERRORS: Record<string, string> = {
   sso_cancelled: "Login was cancelled at EVE Online.",
   sso_failed: "EVE Online didn't confirm the login. Please try again.",
   character_owned_elsewhere: "That character is already linked to a different account here.",
+  account_disabled: "This account has been switched off. Ask a director if you think that's a mistake.",
   sso_not_configured: "EVE login isn't set up on this server yet.",
   insecure: "This site is set up for https:// but was opened over plain http://, so the login can't be kept. Open the https:// address.",
 };

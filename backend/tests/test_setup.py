@@ -218,6 +218,23 @@ def test_wizard_connects_the_eve_application(no_env_sso, user, api_client, clien
     assert api_client.call("post", "/api/setup/sso", {**body, "token": code}).status_code == 400
 
 
+def test_a_session_marked_by_the_wizard_cannot_claim_after_the_code_is_spent(no_env_sso, user, api_client, client):
+    """Someone who entered the code in the wizard early must not keep a way to become admin after the owner claimed."""
+    from conduit.accounts.models import User
+
+    code = SiteSettings.load().setup_token
+    body = {"token": code, "client_id": "abc123", "secret_key": "s3cret"}
+    early = User.objects.create(username="early")
+    client.force_login(early)
+    assert client.post("/api/setup/sso", body, content_type="application/json").status_code == 200
+
+    api_client.force_login(user)
+    assert api_client.call("post", "/api/setup/claim", {"token": code}).status_code == 200
+    assert client.post("/api/setup/claim", {}, content_type="application/json").status_code == 403
+    early.refresh_from_db()
+    assert not early.is_superuser
+
+
 def test_wizard_rejects_credentials_eve_refuses(no_env_sso, monkeypatch, api_client):
     monkeypatch.setattr("conduit.esi.credentials.check", lambda cid, key: "EVE's login server doesn't know this Client ID and Secret Key.")
     code = SiteSettings.load().setup_token

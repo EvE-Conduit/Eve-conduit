@@ -35,7 +35,32 @@ def security_warnings() -> list[dict]:
              "Set CONDUIT_DJANGO_ADMIN=false, or allow it only from trusted addresses in nginx/Caddy.")
     if not settings.CONDUIT_RATE_LIMITS:
         warn(7, "Rate limiting is switched off (CONDUIT_RATE_LIMITS=false).", "Switch it back on unless the proxy limits requests.")
+    unlimited = _unlimited_staff_groups()
+    if unlimited:
+        warn(8, "These groups give site permissions and are open to any state, so whoever is in them keeps those "
+                f"permissions after leaving the alliance (as a Guest): {', '.join(unlimited)}.",
+             "Set Allowed states on each of them (for example Member), so people leave them when they leave.")
     return out
+
+
+#: Apps whose permissions reach members' data or the site's settings (plugins' own permissions, such as asking to
+#: join a SIG, are often meant for guests and aren't counted).
+_CORE_APPS = {"auth", "accounts", "access", "corp", "sheet", "site", "external", "events", "audit", "plugins", "updates", "esi"}
+
+
+def _unlimited_staff_groups() -> list[str]:
+    """Names of groups with no allowed states that give core permissions. Empty if the database isn't ready."""
+    try:
+        from django.contrib.auth.models import Group
+
+        return sorted(
+            Group.objects.filter(permissions__content_type__app_label__in=_CORE_APPS)
+            .exclude(profile__allowed_states__isnull=False)
+            .values_list("name", flat=True)
+            .distinct()
+        )
+    except Exception:  # noqa: BLE001 - checks run before migrate too
+        return []
 
 
 @register(deploy=True)

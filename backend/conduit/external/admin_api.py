@@ -205,7 +205,7 @@ def request_log(request, key: int | None = None, status: str = "", area: str = "
         if len(status) == 3 and status.endswith("xx") and status[0] in "12345":
             low = int(status[0]) * 100
             qs = qs.filter(status__gte=low, status__lt=low + 100)
-        elif status.isdigit():
+        elif status.isascii() and status.isdigit() and len(status) <= 3:
             qs = qs.filter(status=int(status))
         else:
             raise HttpError(400, "status must be like 2xx, 4xx or an exact code")

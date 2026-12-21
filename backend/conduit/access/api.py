@@ -1,5 +1,6 @@
 """Admin endpoints for states, groups, members and looking up EVE entities."""
 
+import re
 from contextlib import contextmanager
 
 from django.contrib.auth.models import Group, Permission
@@ -457,6 +458,12 @@ def preview_rules(request, payload: PreviewIn):
 
 
 SHIP_CATEGORY = 6
+_ID = re.compile(r"[0-9]{1,18}")
+
+
+def _id_list(ids: str) -> list[int]:
+    """``"1,2,3"`` as ints: plain ASCII digits that fit a database id ("²" is a digit to Python but not to int())."""
+    return [int(i) for i in (part.strip() for part in ids.split(",")[:100]) if _ID.fullmatch(i)]
 
 
 @router.get("/rules/options")
@@ -466,7 +473,7 @@ def rule_options(request, type: str, q: str = "", ids: str = ""):
     Search by ``q`` or look up ``ids``."""
     from conduit.sde.models import ItemType
 
-    wanted = [int(i) for i in ids.split(",") if i.strip().isdigit()]
+    wanted = _id_list(ids)
     if type == "skill":
         qs = ItemType.objects.filter(group__category_id=16, published=True)
         qs = qs.filter(pk__in=wanted) if wanted else qs.filter(name__icontains=q.strip()) if q.strip() else qs.none()
@@ -494,7 +501,7 @@ def rule_options(request, type: str, q: str = "", ids: str = ""):
 @require_perm("site.manage_access")
 def user_lookup(request, q: str = "", ids: str = ""):
     """Find users by any of their characters' names (for picking group leaders)."""
-    wanted = [int(i) for i in ids.split(",") if i.strip().isdigit()]
+    wanted = _id_list(ids)
     qs = User.objects.select_related("main_character")
     if wanted:
         qs = qs.filter(pk__in=wanted)

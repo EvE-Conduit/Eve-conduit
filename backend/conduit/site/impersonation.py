@@ -43,6 +43,9 @@ def can_impersonate(actor, target) -> str | None:
 # isn't a permission, so can_impersonate's check doesn't see it and a leader's helper could add themselves to a
 # group), joining or leaving groups and asking to, linking or unlinking characters or changing their main (which
 # feeds their state). Looking around and harmless writes such as preferences and notifications are fine.
+# Plugins: no writes at all. Their standing is mostly not a permission either (a SIG's vetter group, a fleet's
+# commander), and some writes hand out the person's identity elsewhere: linking Discord or TeamSpeak, or setting a
+# Mumble password, would let the helper into the other person's comms with their roles, and stay there afterwards.
 BLOCKED_WRITE_PREFIXES = (
     "/api/admin/",
     "/api/setup/",
@@ -50,6 +53,7 @@ BLOCKED_WRITE_PREFIXES = (
     "/api/me/groups/",
     "/api/me/group-requests/",
     "/api/me/characters/",
+    "/api/p/",
 )
 BLOCKED_WRITE_PATTERNS = (re.compile(r"^/api/p/[^/]+/admin(/|$)"),)  # a plugin's admin routes
 BLOCKED_ANY_PREFIXES = ("/django-admin/", "/sso/add-character")

@@ -44,16 +44,24 @@ def can_manage(user, profile: GroupProfile) -> bool:
 
 
 def led_groups(user):
+    from .services import is_site_member
+
     if user.has_perm("site.manage_access"):
         return Group.objects.filter(profile__isnull=False)
+    if not is_site_member(user):  # see GroupProfile.is_leader
+        return Group.objects.none()
     return Group.objects.filter(profile__in=GroupProfile.objects.filter(leaders=user)).union(
         Group.objects.filter(profile__leader_groups__user=user)
     )
 
 
 def led_group_ids(user) -> set[int]:
+    from .services import is_site_member
+
     if user.has_perm("site.manage_access"):
         return set(GroupProfile.objects.values_list("group_id", flat=True))
+    if not is_site_member(user):  # see GroupProfile.is_leader
+        return set()
     direct = set(GroupProfile.objects.filter(leaders=user).values_list("group_id", flat=True))
     via = set(GroupProfile.objects.filter(leader_groups__user=user).values_list("group_id", flat=True))
     return direct | via
@@ -248,8 +256,15 @@ def decide(req: GroupRequest, leader, approve: bool, response: str = "", request
         raise GroupError("You don't lead this group", 403)
     if req.status != GroupRequest.Status.PENDING:
         raise GroupError("That request has already been answered")
-    if approve and req.kind == GroupRequest.Kind.JOIN and not profile.allows(req.user):
-        raise GroupError(f"{req.user.display_name}'s state isn't allowed in this group")
+    if approve and req.kind == GroupRequest.Kind.JOIN:
+        if profile.auto:
+            raise GroupError("Membership of this group is now managed by its rules")
+        if not profile.allows(req.user):
+            raise GroupError(f"{req.user.display_name}'s state isn't allowed in this group")
+        # As when a leader adds someone directly: the requirements are checked again now, not only when they asked.
+        problems = failed_requirements(req.user, profile)
+        if problems and not leader.has_perm("site.manage_access"):
+            raise GroupError(f"{req.user.display_name} doesn't meet the requirements: " + "; ".join(problems))
     with transaction.atomic():
         req.status = GroupRequest.Status.APPROVED if approve else GroupRequest.Status.REJECTED
         req.response = response[:500]

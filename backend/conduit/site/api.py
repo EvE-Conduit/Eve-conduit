@@ -281,7 +281,10 @@ def claim_admin(request, payload: ClaimIn):
     site = SiteSettings.load()
     if site.setup_completed:
         raise HttpError(400, "Setup is already complete")
-    if not (request.session.get(SETUP_VERIFIED_KEY) or _check_setup_token(site, payload.token)):
+    # The browser's "already entered the code" mark only counts while the code is unspent: once someone has
+    # claimed the site, a session marked earlier (by anyone who had the code then) no longer makes an admin.
+    verified = bool(site.setup_token) and request.session.get(SETUP_VERIFIED_KEY)
+    if not (verified or _check_setup_token(site, payload.token)):
         raise HttpError(403, "That setup code is not correct")
     request.session.pop(SETUP_VERIFIED_KEY, None)
     request.user.is_superuser = True

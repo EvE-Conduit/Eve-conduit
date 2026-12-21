@@ -8,6 +8,7 @@ lines of each mail, so listing counts too). Searches and skill checks go in the 
 """
 
 import hashlib
+import math
 from collections import defaultdict
 from decimal import Decimal
 
@@ -179,6 +180,8 @@ def entities(request, q: str = ""):
 def counterparty(request, entity: int, corporation: int | None = None):
     """Every member character in reach that paid, traded, mailed, contracted with or has a contact for ``entity``
     (matched by its own id: a corporation's members' personal dealings aren't included)."""
+    if entity <= 0:
+        raise HttpError(400, "entity must be an EVE id")
     chars = _characters(request, corporation).exclude(pk=entity)
     ids = chars.values("pk")
     rows: dict[int, dict] = defaultdict(lambda: {"journal": 0, "isk_in": 0.0, "isk_out": 0.0, "market": 0, "mail": 0, "contracts": 0, "standing": None, "last": None})
@@ -244,7 +247,7 @@ def wallet(request, q: str = "", corporation: int | None = None, ref_type: str =
     qs = JournalEntry.objects.filter(character__in=_characters(request, corporation).values("pk"))
     if ref_type:
         qs = qs.filter(ref_type=ref_type)
-    if min_amount > 0:
+    if min_amount > 0 and math.isfinite(min_amount):
         floor = Decimal(str(min_amount))
         qs = qs.filter(Q(amount__gte=floor) | Q(amount__lte=-floor))
     if direction == "in":
@@ -301,7 +304,7 @@ def contracts(request, q: str = "", corporation: int | None = None, state: str =
         qs = qs.exclude(status__in=OPEN)
     if type:
         qs = qs.filter(type=type)
-    if min_value > 0:
+    if min_value > 0 and math.isfinite(min_value):
         floor = Decimal(str(min_value))
         qs = qs.filter(Q(price__gte=floor) | Q(reward__gte=floor) | Q(collateral__gte=floor) | Q(buyout__gte=floor))
     if outside:

@@ -125,6 +125,24 @@ def test_sso_callback_logs_in(client, monkeypatch):
 
 
 @pytest.mark.django_db
+def test_sso_callback_refuses_a_disabled_account(client, monkeypatch):
+    """A switched-off account isn't signed in (Django would drop it on the next request) and no sign-in is audited."""
+    from conduit.audit.models import AuditEvent
+    from conduit.sso import views
+
+    link_character(info(91000006, "Banned", "o"), TOKEN, None)
+    User.objects.filter(characters=91000006).update(is_active=False)
+    monkeypatch.setattr(views, "exchange_code", lambda code, verifier: TOKEN)
+    monkeypatch.setattr(views, "verify_access_token",
+                        lambda t: {"sub": "CHARACTER:EVE:91000006", "name": "Banned", "owner": "o", "scp": "publicData"})
+    client.get("/sso/login")
+    resp = client.get(f"/sso/callback?code=abc&state={client.session['conduit_sso']['state']}")
+    assert resp.status_code == 302 and resp["Location"] == "/?error=account_disabled"
+    assert "_auth_user_id" not in client.session
+    assert not AuditEvent.objects.filter(action="auth.login").exists()
+
+
+@pytest.mark.django_db
 def test_sso_callback_rejects_bad_state(client):
     client.get("/sso/login")
     assert client.get("/sso/callback?code=abc&state=wrong").status_code == 400

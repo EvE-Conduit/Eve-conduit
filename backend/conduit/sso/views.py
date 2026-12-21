@@ -126,6 +126,11 @@ def callback(request):
         record("character.added", f"added character {character.name}", request=request, target=character,
                details={"scopes": len(info["scopes"])})
         return _back(flow, added=character.pk)
+    if not character.user.is_active:
+        # A switched-off account: Django would log it in and then treat every request as signed out, while the audit
+        # log claimed a sign-in. Say so instead.
+        log.info("EVE SSO callback: %s belongs to a disabled account", character.name)
+        return _back(flow, error="account_disabled")
     django_login(request, character.user, backend=settings.AUTHENTICATION_BACKENDS[0])
     record("auth.login", f"signed in with {character.name}", request=request, target=character)
     if flow.get("next", "/") == "/":

@@ -98,14 +98,21 @@ class GroupProfile(models.Model):
         return user.state_id is not None and self.allowed_states.filter(pk=user.state_id).exists()
 
     def leader_users(self):
+        """Who leads the group now: members of the site (see ``is_leader``) named as leaders or in a leader group."""
         from conduit.accounts.models import User
 
-        return User.objects.filter(
+        from .services import site_members
+
+        return site_members(User.objects.filter(
             models.Q(led_groups=self) | models.Q(groups__in=self.leader_groups.all()), is_active=True
-        ).distinct()
+        )).distinct()
 
     def is_leader(self, user) -> bool:
-        if not user.is_authenticated:
+        """Leading takes being a member of the site: someone whose main left (now a Guest, or no state at all) stops
+        handling the group's members and requests, though they stay listed until an admin changes the group."""
+        from .services import is_site_member
+
+        if not is_site_member(user):
             return False
         return self.leaders.filter(pk=user.pk).exists() or self.leader_groups.filter(user=user).exists()
 

@@ -3,6 +3,36 @@
 Each release's section below becomes its notes on GitHub and in Administration → Updates.
 Versions follow `MAJOR.MINOR.PATCH`.
 
+## Unreleased
+
+Fixes from a second full security review before going live.
+
+### Security
+- Signing in as another user now refuses every change in modules (POST, PUT, PATCH, DELETE under `/api/p/`): before,
+  a helper could link their own Discord or TeamSpeak account to the person, set their Mumble password, or vote as
+  each of a SIG's vetters.
+- The site refuses to start outside debug mode while `CONDUIT_SECRET_KEY` is still the example `change-me` value.
+- The setup wizard's "code entered" mark no longer lets anyone claim administrator once the code has been used.
+- Group leaders who leave the alliance (are no longer site members) stop leading their groups.
+- Approving a request to join a group checks the group's requirements again, and approving into a smart group is
+  refused.
+- Administration → Health warns about groups that give site permissions to any state: their members keep those
+  permissions after leaving the alliance. Set Allowed states on such groups.
+- The page now carries a `script-src` policy with the hashes of its own inline scripts, so injected script can't run.
+- Website packages updated (react-router 8.5.5, Vite 8.4.5).
+
+### Fixed
+- EVE login into a switched-off account is refused with a message instead of silently signing out again.
+- Member Audit no longer fails on a counterparty id of 0 or on amounts like `inf`; admin lookups ignore non-ASCII
+  digits.
+
+### Plugins
+- **SIGs 1.0.2:** removals after state changes wait for the 30-minute check, so the safety brake also holds when a
+  whole corporation drops out at once. An invite opens the person's character sheets to vetters only once they take
+  part. Hidden requirements stay hidden from people who may not ask. A stage group anyone may join is refused.
+- **Buyback 1.2.6:** very long pasted lines can no longer tie up the server (public quote page included).
+- **Fleets 1.2.5:** long runs of line breaks in a fleet's message of the day are handled quickly.
+
 ## 0.5.58
 
 Fixes from a full security and correctness review of the core, every plugin, the website and the installers.

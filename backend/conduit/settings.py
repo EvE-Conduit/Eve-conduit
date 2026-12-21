@@ -28,6 +28,10 @@ DEBUG = env_bool("CONDUIT_DEBUG")
 SECRET_KEY = env("CONDUIT_SECRET_KEY") or ("dev-insecure-key" if DEBUG else None)
 if not SECRET_KEY:
     raise RuntimeError("CONDUIT_SECRET_KEY must be set (or CONDUIT_DEBUG=true for development)")
+if not DEBUG and SECRET_KEY.strip().lower().startswith("change-me"):
+    # The placeholder from conduit.env.example is public: anyone could forge values Django signs with it, and without
+    # CONDUIT_TOKEN_KEY the key encrypting members' EVE logins is derived from it.
+    raise RuntimeError("CONDUIT_SECRET_KEY is still the example placeholder; set it to a long random string")
 
 # Public URL of the site, e.g. https://auth.example.com. Used for the SSO callback.
 SITE_URL = env("CONDUIT_SITE_URL", "http://localhost:5173").rstrip("/")

@@ -71,6 +71,10 @@ def test_impersonating_a_leader_cannot_spend_their_standing(api_client):
     assert api_client.call("delete", f"/api/me/characters/{leader.main_character_id}").status_code == 403
     assert api_client.call("post", f"/api/me/characters/{leader.main_character_id}/main").status_code == 403
     assert api_client.call("post", "/api/p/sample/admin/reset").status_code == 403
+    # Any plugin write: e.g. linking the helper's own Discord to the leader's account, or a SIG vetter's vote.
+    for path in ("/api/p/discord/link", "/api/p/mumble/account/password", "/api/p/sigs/requests/1/vote"):
+        resp = api_client.call("post", path)
+        assert resp.status_code == 403 and "Return to your own account" in resp.json()["detail"], path
     assert not helper.groups.filter(pk=group.pk).exists() and not type(helper).objects.get(pk=helper.pk).has_perm("site.view_members")
     assert leader.characters.filter(pk=leader.main_character_id).exists()
     # Looking around and harmless writes still work.
@@ -502,6 +506,28 @@ def test_health_lists_security_warnings(admin_user, api_client):
 
 
 @pytest.mark.django_db
+def test_groups_giving_site_permissions_to_any_state_are_flagged():
+    """Without allowed states, a director who leaves the alliance keeps reading members' sheets as a Guest."""
+    from django.contrib.auth.models import Group, Permission
+
+    from conduit.access.models import GroupProfile, State
+    from conduit.site.checks import security_warnings
+
+    def flagged():
+        return [w for w in security_warnings() if w["id"] == "conduit.W008"]
+
+    directors = Group.objects.create(name="Directors")
+    directors.permissions.add(Permission.objects.get(content_type__app_label="sheet", codename="view_all_characters"))
+    guests = Group.objects.create(name="SIG askers")
+    guests.permissions.add(*Permission.objects.filter(content_type__app_label="sigs")[:1])
+    [w] = flagged()
+    assert "Directors" in w["message"] and "SIG askers" not in w["message"]
+    member = State.objects.order_by("-priority").first() or State.objects.create(name="Member", priority=100)
+    GroupProfile.objects.get_or_create(group=directors)[0].allowed_states.add(member)
+    assert flagged() == []
+
+
+@pytest.mark.django_db
 def test_security_warnings_are_deploy_checks_only():
     """Ordinary management commands (migrate...) must not print them: installers treat stderr as failure."""
     from django.core.checks import run_checks
@@ -514,3 +540,20 @@ def test_security_warnings_are_deploy_checks_only():
 @pytest.mark.django_db
 def test_nothing_is_cached_by_browsers(client):
     assert client.get("/api/core/bootstrap")["Cache-Control"] == "no-cache"
+
+
+@pytest.mark.parametrize("key, ok", [("change-me", False), ("change-me-to-a-long-random-string", False),
+                                     ("a-real-random-key-0123456789", True)])
+def test_settings_refuse_the_example_secret_key(key, ok):
+    """conduit.env.example's placeholder must not run a live site (it is public; the token key derives from it)."""
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    env = {**os.environ, "CONDUIT_SECRET_KEY": key, "CONDUIT_DEBUG": "false", "DATABASE_URL": "sqlite:///:memory:"}
+    proc = subprocess.run([sys.executable, "-c", "import conduit.settings"], cwd=Path(__file__).resolve().parent.parent,
+                          env=env, capture_output=True, text=True, timeout=120)
+    assert (proc.returncode == 0) is ok, proc.stderr[-500:]
+    if not ok:
+        assert "example placeholder" in proc.stderr
