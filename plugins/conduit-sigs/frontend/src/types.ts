@@ -135,6 +135,8 @@ export interface JoinState {
   checklist?: ChecklistItem[];
   requirements_met?: boolean;
   data_stale?: boolean;
+  /** "You're in": the SIG's Discord servers they may join (Discord plugin 1.5.0+), joined or not. */
+  discord_servers?: { id: number; name: string; joined: boolean; linked: boolean; url: string; join_page: string }[];
 }
 
 export interface RuleSet {

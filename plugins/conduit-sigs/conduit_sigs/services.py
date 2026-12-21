@@ -1161,6 +1161,16 @@ def me(user) -> dict:
     }
 
 
+def _discord_servers(user, program: Program) -> list[dict]:
+    """With Discord 1.5.0 or newer: the extra Discord servers (such as the SIG's own) open to this program's Vetted or
+    Probation group, which this member may join from their Discord page."""
+    if not _plugin_on("discord", "conduit_discord.servers"):
+        return []
+    from conduit_discord.servers import joinable_servers
+
+    return joinable_servers(user, groups=[program.probation_group_id, program.vetted_group_id])
+
+
 def join_state(program: Program, user) -> dict:
     """What /p/sigs/join/<slug> shows: their open request, "You're in", why they can't ask, or the form with the
     requirements checklist (sending only works once every requirement passes)."""
@@ -1171,7 +1181,7 @@ def join_state(program: Program, user) -> dict:
     if req is not None and req.kind == Request.Kind.NEW:
         return {**out, "state": "requested", "request": request_out(req, user)}
     if m is not None:
-        return {**out, "state": "member", "membership": membership_out(m)}
+        return {**out, "state": "member", "membership": membership_out(m), "discord_servers": _discord_servers(user, program)}
     refusal = ask_refusal(program, user)
     if refusal:
         return {**out, "state": "not_eligible", "reason": refusal}

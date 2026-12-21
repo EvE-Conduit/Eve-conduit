@@ -12,8 +12,8 @@ from conduit.audit.services import record
 from conduit.paging import page
 from conduit.permissions import require_perm
 
-from . import discord_api, guests, services, tasks
-from .models import DiscordAccount, DiscordSettings, Guest, GuestLink, RoleMapping
+from . import discord_api, guests, servers, services, tasks
+from .models import DiscordAccount, DiscordSettings, ExtraServer, Guest, GuestLink, RoleMapping, ServerMembership
 
 router = Router(tags=["discord"], auth=django_auth)
 
@@ -28,7 +28,7 @@ def _run(fn, *args, **kwargs):
 def _role_names(acct: DiscordAccount | None) -> list[str]:
     if acct is None:
         return []
-    names = dict(RoleMapping.objects.values_list("role_id", "role_name"))
+    names = dict(RoleMapping.objects.main().values_list("role_id", "role_name"))
     return sorted({names.get(r) or r for r in acct.roles})
 
 
@@ -40,8 +40,8 @@ def me(request):
     s = DiscordSettings.load()
     acct = DiscordAccount.objects.filter(user=request.user).first()
     wanted = services.desired_roles(request.user)
-    names = dict(RoleMapping.objects.values_list("role_id", "role_name"))
-    return {
+    names = dict(RoleMapping.objects.main().values_list("role_id", "role_name"))
+    out = {
         "configured": s.configured,
         "server": s.guild_name,
         "server_url": f"https://discord.com/channels/{s.guild_id}" if s.guild_id else None,
@@ -53,6 +53,11 @@ def me(request):
         "roles_due": sorted({names.get(r) or r for r in wanted}),
         "nickname": services.nickname_for(request.user, s.nickname_format) if s.configured else None,
     }
+    # Extra servers (such as a SIG server) they may join or have joined; left out when there are none.
+    extra = servers.for_member(request.user) if s.configured else []
+    if extra:
+        out["servers"] = extra
+    return out
 
 
 @router.post("/link")
@@ -67,6 +72,12 @@ class FinishIn(Schema):
 
 @router.post("/link/finish")
 def finish_link(request, payload: FinishIn):
+    if servers.is_join_state(payload.state):
+        # Back from "Join <server>": the same redirect as linking, told apart by its state.
+        m = _run(servers.finish_join, request, payload.code, payload.state)
+        record("discord.server_join", f"joined the Discord server {m.server.name or m.server.guild_id}", request=request, target_type="plugin",
+               details={"plugin": "discord", "server": m.server_id, "discord_id": m.account.discord_id})
+        return {**me(request), "joined_server": m.server.name or "the server"}
     acct = _run(services.finish_link, request, payload.code, payload.state)
     record("discord.link", f"linked Discord account {acct.username}", request=request, target_type="plugin", details={"plugin": "discord", "discord_id": acct.discord_id})
     return me(request)
@@ -78,6 +89,15 @@ def unlink(request):
     _run(services.unlink, request.user)
     record("discord.unlink", f"unlinked Discord account {acct.username if acct else ''}".strip(), request=request, target_type="plugin", details={"plugin": "discord"})
     return me(request)
+
+
+@router.post("/servers/{server_id}/join")
+def join_server(request, server_id: int):
+    """Start "Join <server>": a fresh Discord sign-in with guilds.join for that one server."""
+    server = ExtraServer.objects.filter(pk=server_id).first()
+    if server is None:
+        raise HttpError(404, "No such server")
+    return {"url": _run(servers.start_join, request, server)}
 
 
 #: Seconds between "Fix my roles" presses per member.
@@ -103,7 +123,7 @@ def sync_me(request):
 
 def admin_out() -> dict:
     s = DiscordSettings.load()
-    mappings = RoleMapping.objects.select_related("group", "state")
+    mappings = RoleMapping.objects.main().select_related("group", "state")
     accounts = DiscordAccount.objects.all()
     return {
         "settings": {
@@ -139,6 +159,8 @@ def admin_out() -> dict:
         "groups": [{"id": g.pk, "name": g.name} for g in Group.objects.order_by("name")],
         "states": [{"id": st.pk, "name": st.name, "color": st.color} for st in State.objects.all()],
         "stats": {"linked": accounts.count(), "errors": accounts.exclude(sync_error="").count()},
+        # Extra servers, such as a SIG server: their own roles and who may join.
+        "servers": [servers.server_out(x, s) for x in ExtraServer.objects.prefetch_related("allowed_groups")],
     }
 
 
@@ -217,9 +239,7 @@ class MappingsIn(Schema):
     mappings: list[MappingIn]
 
 
-@router.put("/admin/mappings")
-@require_perm("discord.manage_discord")
-def put_mappings(request, payload: MappingsIn):
+def _mapping_rows(payload: MappingsIn, server: ExtraServer | None) -> list[RoleMapping]:
     rows, seen = [], set()
     for m in payload.mappings:
         if m.kind not in ("group", "state"):
@@ -235,9 +255,17 @@ def put_mappings(request, payload: MappingsIn):
             continue
         seen.add(key)
         rows.append(RoleMapping(group_id=m.target_id if m.kind == "group" else None, state_id=m.target_id if m.kind == "state" else None,
-                                role_id=role_id, role_name=m.role_name.strip()[:100]))
-    RoleMapping.objects.all().delete()
-    RoleMapping.objects.bulk_create(rows)
+                                server=server, role_id=role_id, role_name=m.role_name.strip()[:100]))
+    return rows
+
+
+@router.put("/admin/mappings")
+@require_perm("discord.manage_discord")
+def put_mappings(request, payload: MappingsIn):
+    rows = _mapping_rows(payload, None)
+    with transaction.atomic():
+        RoleMapping.objects.main().delete()
+        RoleMapping.objects.bulk_create(rows)
     record("discord.mappings", f"set {len(rows)} Discord role mapping{'s' if len(rows) != 1 else ''}", request=request, target_type="plugin",
            details={"plugin": "discord"})
     tasks.sync_all.delay()
@@ -247,7 +275,7 @@ def put_mappings(request, payload: MappingsIn):
 @router.get("/admin/members")
 @require_perm("discord.manage_discord")
 def members(request):
-    names = dict(RoleMapping.objects.values_list("role_id", "role_name"))
+    names = dict(RoleMapping.objects.main().values_list("role_id", "role_name"))
     accounts = list(DiscordAccount.objects.select_related("user__main_character").order_by("user__main_character__name"))
     characters = services.linked_characters([a.user for a in accounts], request.user)
     return [{**services.account_out(a, with_user=True), "role_names": sorted({names.get(r) or r for r in a.roles}),
@@ -469,3 +497,159 @@ def remove_guest(request, guest_id: int):
     record("discord.guest_removed", f"ended the temporary Discord access of {guest.username}", request=request,
            target_type="plugin", details={"plugin": "discord", "link_id": guest.link_id, "discord_id": guest.discord_id})
     return guests.link_out(guest.link)
+
+
+# --- extra servers -------------------------------------------------------------------------------------------------
+
+
+class ServerIn(Schema):
+    guild_id: str
+    nickname_format: str = "[{corp_ticker}] {character}"
+    kick_without_access: bool = False
+    enabled: bool = True
+    allowed_groups: list[int] = []
+
+
+def _server(server_id: int) -> ExtraServer:
+    server = ExtraServer.objects.filter(pk=server_id).first()
+    if server is None:
+        raise HttpError(404, "No such server")
+    return server
+
+
+def _save_server(request, server: ExtraServer, payload: ServerIn) -> ExtraServer:
+    s = DiscordSettings.load()
+    guild_id = _snowflake(payload.guild_id, "server id")
+    if not guild_id:
+        raise HttpError(400, "Enter the server id")
+    if guild_id == s.guild_id:
+        raise HttpError(400, "That is the main server; add a different one")
+    if ExtraServer.objects.filter(guild_id=guild_id).exclude(pk=server.pk).exists():
+        raise HttpError(400, "That server is already added")
+    fmt = payload.nickname_format.strip()[:100]
+    _run(services.check_nickname_format, fmt)
+    groups = list(Group.objects.filter(pk__in=set(payload.allowed_groups)))
+    if len(groups) != len(set(payload.allowed_groups)):
+        raise HttpError(400, "No such group")
+    before = set(server.allowed_groups.values_list("pk", flat=True)) if server.pk else set()
+    _run(servers.check_allowed_groups, groups, before, request.user)
+    if guild_id != server.guild_id:
+        server.name = ""
+    server.guild_id, server.nickname_format = guild_id, fmt
+    server.kick_without_access, server.enabled = payload.kick_without_access, payload.enabled
+    with transaction.atomic():
+        server.save()
+        server.allowed_groups.set(groups)
+    return server
+
+
+@router.post("/admin/servers")
+@require_perm("discord.manage_discord")
+def add_server(request, payload: ServerIn):
+    server = _save_server(request, ExtraServer(), payload)
+    record("discord.server_added", f"added the Discord server {server.guild_id}", request=request, target_type="plugin",
+           details={"plugin": "discord", "server": server.pk, "groups": payload.allowed_groups})
+    # Learn its name now if the bot is on it already; the check can be run again any time.
+    try:
+        services.server_check(server=server)
+    except services.LinkError:
+        pass
+    return admin_out()
+
+
+@router.put("/admin/servers/{server_id}")
+@require_perm("discord.manage_discord")
+def put_server(request, server_id: int, payload: ServerIn):
+    server = _save_server(request, _server(server_id), payload)
+    record("discord.server_settings", f"changed the Discord server {server.name or server.guild_id}", request=request, target_type="plugin",
+           details={"plugin": "discord", "server": server.pk, "groups": payload.allowed_groups, "enabled": server.enabled})
+    if server.enabled:
+        tasks.sync_server.delay(server.pk)  # who may be there can have changed
+    return admin_out()
+
+
+@router.delete("/admin/servers/{server_id}")
+@require_perm("discord.manage_discord")
+def remove_server(request, server_id: int):
+    """Forget the server, its role mappings and who joined it from here. Nothing is changed on Discord."""
+    server = _server(server_id)
+    record("discord.server_removed", f"removed the Discord server {server.name or server.guild_id}", request=request, target_type="plugin",
+           details={"plugin": "discord", "server": server.pk, "guild_id": server.guild_id})
+    server.delete()
+    return admin_out()
+
+
+@router.post("/admin/servers/{server_id}/check")
+@require_perm("discord.manage_discord")
+def check_server(request, server_id: int):
+    return _run(services.server_check, server=_server(server_id))
+
+
+@router.put("/admin/servers/{server_id}/mappings")
+@require_perm("discord.manage_discord")
+def put_server_mappings(request, server_id: int, payload: MappingsIn):
+    server = _server(server_id)
+    rows = _mapping_rows(payload, server)
+    with transaction.atomic():
+        RoleMapping.objects.filter(server=server).delete()
+        RoleMapping.objects.bulk_create(rows)
+    record("discord.mappings", f"set {len(rows)} Discord role mapping{'s' if len(rows) != 1 else ''} on {server.name or server.guild_id}",
+           request=request, target_type="plugin", details={"plugin": "discord", "server": server.pk})
+    tasks.sync_server.delay(server.pk)
+    return admin_out()
+
+
+@router.post("/admin/servers/{server_id}/sync")
+@require_perm("discord.manage_discord")
+def sync_server(request, server_id: int):
+    server = _server(server_id)
+    tasks.sync_server.delay(server.pk)
+    record("discord.sync", f"started a Discord sync for {server.name or server.guild_id}", request=request, target_type="plugin",
+           details={"plugin": "discord", "server": server.pk})
+    return {"queued": True}
+
+
+@router.get("/admin/servers/{server_id}/members")
+@require_perm("discord.manage_discord")
+def server_members(request, server_id: int):
+    """Who joined this server from here. People who were on it otherwise aren't known to the site."""
+    server = _server(server_id)
+    rows = list(ServerMembership.objects.filter(server=server).select_related("server", "account__user__main_character")
+                .order_by("account__user__main_character__name"))
+    characters = services.linked_characters([m.account.user for m in rows], request.user)
+    return [{**servers.membership_out(m), "characters": characters.get(m.account.user_id, [])} for m in rows]
+
+
+def _membership(server_id: int, user_id: int) -> ServerMembership:
+    m = (ServerMembership.objects.filter(server_id=server_id, account__user_id=user_id)
+         .select_related("server", "account__user__main_character").first())
+    if m is None:
+        raise HttpError(404, "They haven't joined that server from here")
+    return m
+
+
+@router.post("/admin/servers/{server_id}/members/{user_id}/sync")
+@require_perm("discord.manage_discord")
+def sync_server_member(request, server_id: int, user_id: int):
+    m = _membership(server_id, user_id)
+    error = servers.sync_membership(m)
+    m = ServerMembership.objects.filter(pk=m.pk).select_related("server", "account__user__main_character").first()
+    if m is None:
+        return {"removed": True}  # no access any more, and the server removes such people
+    return {**servers.membership_out(m), "error": error}
+
+
+@router.delete("/admin/servers/{server_id}/members/{user_id}")
+@require_perm("discord.manage_discord")
+def remove_server_member(request, server_id: int, user_id: int, kick: bool = False):
+    """Take this site's roles away on that server (or kick them; never someone who was there before) and stop
+    tracking them. Their main Discord link stays."""
+    m = _membership(server_id, user_id)
+    user, name = m.account.user, m.server.name or m.server.guild_id
+    try:
+        servers.end_membership(m, kick=kick, summary=f"{user.display_name} was removed from {name} by an administrator")
+    except discord_api.DiscordError as exc:
+        raise HttpError(502, f"Couldn't change them on Discord ({services.explain(exc)}); try again in a minute") from None
+    record("discord.server_member_removed", f"{'kicked' if kick else 'took the roles off'} {user.display_name} on {name}", request=request,
+           target=user, details={"plugin": "discord", "server": server_id, "kick": kick})
+    return {"ok": True}

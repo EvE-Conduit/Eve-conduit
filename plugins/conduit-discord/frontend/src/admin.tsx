@@ -10,7 +10,9 @@ import { Link } from "react-router";
 
 import { ArrowLeft, Check, Copy, DiscordLogo, ExternalLink, Plus, Refresh, Trash, Unlink } from "./icons";
 import { channelLabel } from "./guests";
-import { type Admin, BASE, type Check as CheckResult, type GuestChannel, type LinkedCharacter, type LinkedMember, type Mapping } from "./types";
+import {
+  type Admin, BASE, type Check as CheckResult, type ExtraServer, type GuestChannel, type LinkedCharacter, type LinkedMember, type Mapping, type ServerMember,
+} from "./types";
 
 const KEY = ["discord", "admin"];
 
@@ -47,12 +49,14 @@ export function AdminPage() {
               { value: "roles", label: "Roles", count: data.mappings.length, disabled: !data.settings.configured },
               { value: "members", label: "Members", count: data.stats.linked, disabled: !data.settings.configured },
               { value: "guests", label: "Temporary access", disabled: !data.settings.configured },
+              { value: "servers", label: "Other servers", count: data.servers.length || undefined, disabled: !data.settings.configured },
             ]}
           >
             <TabPanel value="setup"><SetupTab data={data} /></TabPanel>
             <TabPanel value="roles"><RolesTab data={data} /></TabPanel>
             <TabPanel value="members"><MembersTab /></TabPanel>
             <TabPanel value="guests"><GuestsTab data={data} /></TabPanel>
+            <TabPanel value="servers"><ServersTab data={data} /></TabPanel>
           </Tabs>
         </div>
       )}
@@ -252,20 +256,21 @@ function SetupTab({ data }: { data: Admin }) {
 
 // --- roles -------------------------------------------------------------------------------------------------------------
 
-function RolesTab({ data }: { data: Admin }) {
+/** The main server's role mapping, or with ``server`` an extra server's. */
+function RolesTab({ data, server }: { data: Admin; server?: ExtraServer }) {
   const qc = useQueryClient();
   const { data: check, isLoading, error } = useQuery({
-    queryKey: ["discord", "check"],
-    queryFn: () => api.post<CheckResult>(`${BASE}/admin/check`),
+    queryKey: server ? ["discord", "check", server.id] : ["discord", "check"],
+    queryFn: () => api.post<CheckResult>(server ? `${BASE}/admin/servers/${server.id}/check` : `${BASE}/admin/check`),
     staleTime: 60_000,
     retry: false,
   });
   const [rows, setRows] = useState<Mapping[] | null>(null);
-  const mappings = rows ?? data.mappings;
+  const mappings = rows ?? (server ? server.mappings : data.mappings);
   const [target, setTarget] = useState("");
   const [role, setRole] = useState("");
   const save = useMutation({
-    mutationFn: (m: Mapping[]) => api.put<Admin>(`${BASE}/admin/mappings`, { mappings: m }),
+    mutationFn: (m: Mapping[]) => api.put<Admin>(server ? `${BASE}/admin/servers/${server.id}/mappings` : `${BASE}/admin/mappings`, { mappings: m }),
     onSuccess: (d) => {
       qc.setQueryData(KEY, d);
       setRows(null);
@@ -355,6 +360,7 @@ function RolesTab({ data }: { data: Admin }) {
       <Card className="h-fit">
         <CardHeader title="How roles are kept" />
         <CardBody className="space-y-3 text-sm text-muted">
+          {server && <p>These roles are given on {server.name || "this server"} only, to people who joined it from here and are in one of its allowed groups.</p>}
           <p>Roles change as soon as someone joins or leaves a group, their state changes or they pick another main, and everyone is checked again every 6 hours.</p>
           <p>Only mapped roles are touched. Roles you give by hand on Discord stay.</p>
           <p>The bot can only give roles below its own; drag its role up in Server Settings → Roles if a role shows "above the bot".</p>
@@ -708,5 +714,324 @@ function Characters({ list, needle }: { list: LinkedCharacter[]; needle: string 
       )}
       {alts.length === 0 && <div className="text-[11px] text-subtle">No alts you can see</div>}
     </div>
+  );
+}
+
+// --- other servers ---------------------------------------------------------------------------------------------------
+
+function ServersTab({ data }: { data: Admin }) {
+  const [picked, setPicked] = useState<number | "new" | null>(null);
+  const [sub, setSub] = useState("setup");
+  const current = picked === "new" ? null : data.servers.find((x) => x.id === picked) ?? data.servers[0] ?? null;
+  const adding = picked === "new" || data.servers.length === 0;
+
+  return (
+    <div className="space-y-4">
+      <Card>
+        <CardBody className="flex flex-wrap items-end gap-3">
+          <div className="min-w-0 flex-1 text-sm text-muted">
+            The same bot can look after more servers, such as a SIG's own server that is open to the whole coalition. Each has its own roles, and only
+            members of the groups you choose may join it, from their Discord page.
+          </div>
+          {data.servers.length > 0 && (
+            <Field label="Server" className="min-w-56">
+              <Select value={adding ? "new" : String(current?.id ?? "")} onChange={(e) => { setPicked(e.target.value === "new" ? "new" : Number(e.target.value)); setSub("setup"); }}>
+                {data.servers.map((x) => <option key={x.id} value={x.id}>{x.name || x.guild_id}{x.enabled ? "" : " (paused)"}</option>)}
+                <option value="new">Add a server…</option>
+              </Select>
+            </Field>
+          )}
+          {data.servers.length > 0 && !adding && <Button onClick={() => setPicked("new")}><Plus /> Add a server</Button>}
+        </CardBody>
+      </Card>
+      {adding || !current ? (
+        <ServerSetup key="new" data={data} onSaved={(id) => setPicked(id)} onCancel={data.servers.length ? () => setPicked(null) : undefined} />
+      ) : (
+        <Tabs
+          variant="pills"
+          value={sub}
+          onValueChange={setSub}
+          className="space-y-4"
+          items={[
+            { value: "setup", label: "Setup" },
+            { value: "roles", label: "Roles", count: current.mappings.length },
+            { value: "members", label: "Members", count: current.stats.joined },
+          ]}
+        >
+          <TabPanel value="setup"><ServerSetup key={current.id} data={data} server={current} onSaved={(id) => setPicked(id)} onRemoved={() => setPicked(null)} /></TabPanel>
+          <TabPanel value="roles"><RolesTab key={current.id} data={data} server={current} /></TabPanel>
+          <TabPanel value="members"><ServerMembersTab key={current.id} server={current} /></TabPanel>
+        </Tabs>
+      )}
+    </div>
+  );
+}
+
+function ServerSetup({ data, server, onSaved, onCancel, onRemoved }: {
+  data: Admin; server?: ExtraServer; onSaved: (id: number) => void; onCancel?: () => void; onRemoved?: () => void;
+}) {
+  const qc = useQueryClient();
+  const [form, setForm] = useState({
+    guild_id: server?.guild_id ?? "",
+    nickname_format: server?.nickname_format ?? "[{corp_ticker}] {character}",
+    kick_without_access: server?.kick_without_access ?? false,
+    enabled: server?.enabled ?? true,
+    allowed_groups: server?.allowed_groups.map((g) => g.id) ?? [],
+  });
+  const [check, setCheck] = useState<CheckResult | null>(null);
+  const [ask, setAsk] = useState(false);
+  const set = (patch: Partial<typeof form>) => setForm((f) => ({ ...f, ...patch }));
+  const save = useMutation({
+    mutationFn: () => (server ? api.put<Admin>(`${BASE}/admin/servers/${server.id}`, form) : api.post<Admin>(`${BASE}/admin/servers`, form)),
+    onSuccess: (d) => {
+      qc.setQueryData(KEY, d);
+      const saved = d.servers.find((x) => x.guild_id === form.guild_id.trim());
+      toast.success(server ? "Saved; everyone on it is being checked" : "Added. Invite the bot to it next.");
+      if (saved) onSaved(saved.id);
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  const runCheck = useMutation({
+    mutationFn: () => api.post<CheckResult>(`${BASE}/admin/servers/${server!.id}/check`),
+    onSuccess: (r) => {
+      setCheck(r);
+      qc.setQueryData(["discord", "check", server!.id], r);
+      qc.invalidateQueries({ queryKey: KEY });
+    },
+    onError: (e: Error) => { setCheck(null); toast.error(e.message); },
+  });
+  const remove = useMutation({
+    mutationFn: () => api.delete<Admin>(`${BASE}/admin/servers/${server!.id}`),
+    onSuccess: (d) => { qc.setQueryData(KEY, d); toast.success("Removed"); onRemoved?.(); },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  const toggle = (id: number) => set({ allowed_groups: form.allowed_groups.includes(id) ? form.allowed_groups.filter((x) => x !== id) : [...form.allowed_groups, id] });
+
+  return (
+    <div className="grid gap-6 xl:grid-cols-[1fr_380px]">
+      <Card>
+        <CardHeader title={server ? server.name || "Server" : "Add a server"} description={server ? `Server id ${server.guild_id}` : "Turn on Developer Mode in Discord, then right-click the server → Copy Server ID."} />
+        <CardBody className="space-y-5">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Server id">
+              <Input value={form.guild_id} onChange={(e) => set({ guild_id: e.target.value })} placeholder="1234567890123456789" className="font-mono" />
+            </Field>
+            <Field label="Nickname" hint={<>Same placeholders as the main server. Empty leaves nicknames alone.</>}>
+              <Input value={form.nickname_format} onChange={(e) => set({ nickname_format: e.target.value })} placeholder="[{corp_ticker}] {character}" className="font-mono" />
+            </Field>
+          </div>
+          <Field label="Who may join" hint="Members of any of these groups see “Join” on their Discord page, after linking their Discord account. For a SIG, pick its Vetted (and Probation) group. None chosen: nobody.">
+            <div className="max-h-56 overflow-y-auto border border-border p-3">
+              <div className="flex flex-wrap gap-1.5">
+                {data.groups.map((g) => (
+                  <button
+                    key={g.id}
+                    type="button"
+                    aria-pressed={form.allowed_groups.includes(g.id)}
+                    onClick={() => toggle(g.id)}
+                    className={cn("border px-2.5 py-1 text-xs", form.allowed_groups.includes(g.id) ? "border-accent bg-accent-soft text-accent-ink" : "border-border text-muted hover:border-border-strong")}
+                  >
+                    {g.name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </Field>
+          <div className="border border-border px-3">
+            <SwitchRow
+              label="Remove people who lose access from this server"
+              description="Off: they only lose the roles this site gave them there. On: they're kicked. Someone who was on the server before joining from here is never kicked."
+              checked={form.kick_without_access}
+              onCheckedChange={(v) => set({ kick_without_access: v })}
+            />
+            <SwitchRow
+              label="Open"
+              description="Off pauses it: nobody can join, and nothing is changed on this server until you switch it back on."
+              checked={form.enabled}
+              onCheckedChange={(v) => set({ enabled: v })}
+            />
+          </div>
+        </CardBody>
+        <CardFooter className="justify-between">
+          {server ? <Button variant="ghost" onClick={() => setAsk(true)}><Trash /> Remove</Button> : <span />}
+          <div className="flex gap-2">
+            {onCancel && <Button variant="ghost" onClick={onCancel}>Cancel</Button>}
+            <Button variant="primary" loading={save.isPending} onClick={() => save.mutate()}>{server ? "Save" : "Add server"}</Button>
+          </div>
+        </CardFooter>
+        {server && (
+          <ConfirmDialog
+            open={ask}
+            onOpenChange={setAsk}
+            title={`Remove ${server.name || "this server"}?`}
+            description="The site forgets the server, its role mappings and who joined it from here. Nobody is removed or changed on Discord: take the roles off there, or remove the bot, yourself."
+            danger
+            confirmLabel="Remove"
+            onConfirm={() => remove.mutateAsync()}
+          />
+        )}
+      </Card>
+      {server && (
+        <Card className="h-fit">
+          <CardHeader title="Connection" description="Asks Discord whether the bot is on this server and can give its roles." />
+          <CardBody className="space-y-4">
+            {server.invite_url && (
+              <a href={server.invite_url} target="_blank" rel="noreferrer" className="block">
+                <Button variant="outline" className="w-full"><DiscordLogo /> Invite the bot to this server</Button>
+              </a>
+            )}
+            {check ? (
+              <>
+                <div className="flex items-center gap-3">
+                  {check.guild.icon ? <img src={check.guild.icon} alt="" className="size-12" /> : <span className="grid size-12 place-items-center bg-accent-soft text-accent-ink"><DiscordLogo className="size-6" /></span>}
+                  <div>
+                    <div className="font-medium">{check.guild.name}</div>
+                    <div className="text-xs text-subtle">bot: {check.bot.name} {check.bot.on_server ? "· on the server" : "· not on the server"}</div>
+                  </div>
+                </div>
+                {check.problems.length === 0 ? (
+                  <Alert tone="success" title="All good">The bot can add members, give the mapped roles and set nicknames.</Alert>
+                ) : (
+                  <Alert tone="warning" title={`${check.problems.length} thing${check.problems.length === 1 ? "" : "s"} to fix`}>
+                    <ul className="list-disc space-y-1 pl-4">
+                      {check.problems.map((p) => <li key={p}>{p}</li>)}
+                    </ul>
+                  </Alert>
+                )}
+              </>
+            ) : (
+              <p className="text-sm text-muted">Not checked yet.</p>
+            )}
+            <Button className="w-full" loading={runCheck.isPending} onClick={() => runCheck.mutate()}><Refresh /> Check connection</Button>
+            <p className="text-xs text-subtle">
+              Members use the same redirect as for linking, so the Discord application needs nothing new. The bot's role on this server must be above every
+              role it gives there.
+            </p>
+          </CardBody>
+        </Card>
+      )}
+    </div>
+  );
+}
+
+function ServerMembersTab({ server }: { server: ExtraServer }) {
+  const qc = useQueryClient();
+  const key = ["discord", "server-members", server.id];
+  const { data, isLoading } = useQuery({ queryKey: key, queryFn: () => api.get<ServerMember[]>(`${BASE}/admin/servers/${server.id}/members`) });
+  const [q, setQ] = useState("");
+  const [remove, setRemove] = useState<{ m: ServerMember; kick: boolean } | null>(null);
+  const refresh = () => qc.invalidateQueries({ queryKey: ["discord"] });
+  const syncAll = useMutation({
+    mutationFn: () => api.post(`${BASE}/admin/servers/${server.id}/sync`),
+    onSuccess: () => { toast.success("Checking everyone on this server"); setTimeout(refresh, 4000); },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  const sync = useMutation({
+    mutationFn: (id: number) => api.post<{ error?: string; removed?: boolean }>(`${BASE}/admin/servers/${server.id}/members/${id}/sync`),
+    onSuccess: (r) => {
+      if (r.removed) toast.success("They no longer have access and were removed from the server");
+      else if (r.error) toast.error(r.error);
+      else toast.success("Roles updated");
+      refresh();
+    },
+    onError: (e: Error) => toast.error(e.message),
+  });
+  const end = useMutation({
+    mutationFn: ({ id, kick }: { id: number; kick: boolean }) => api.delete(`${BASE}/admin/servers/${server.id}/members/${id}?kick=${kick}`),
+    onSuccess: () => { toast.success("Done"); refresh(); },
+    onError: (e: Error) => toast.error(e.message),
+  });
+
+  if (isLoading || !data) return <Skeleton className="h-64" />;
+  const needle = q.trim().toLowerCase();
+  const rows = needle
+    ? data.filter((m) => [m.user.name, m.username, m.nickname ?? "", ...(m.characters ?? []).map((c) => c.name)].some((s) => s.toLowerCase().includes(needle)))
+    : data;
+  return (
+    <Card>
+      <TableToolbar>
+        <SearchInput value={q} onChange={(e) => setQ(e.target.value)} placeholder="Member, character or Discord name" className="w-80" />
+        <Button loading={syncAll.isPending} onClick={() => syncAll.mutate()}><Refresh /> Sync everyone</Button>
+      </TableToolbar>
+      {rows.length === 0 ? (
+        <EmptyState
+          icon={<DiscordLogo />}
+          title={data.length ? "Nobody matches" : "Nobody has joined from here yet"}
+          description={data.length ? undefined : "Only people who joined this server from their Discord page are listed. Anyone else on it is left alone."}
+        />
+      ) : (
+        <Table>
+          <THead>
+            <tr>
+              <Th>Member</Th>
+              <Th>Discord</Th>
+              <Th>Roles</Th>
+              <Th>Checked</Th>
+              <Th />
+            </tr>
+          </THead>
+          <tbody>
+            {rows.map((m) => (
+              <Tr key={m.id}>
+                <Td>
+                  <div className="flex items-center gap-3">
+                    <Avatar src={m.user.portrait} name={m.user.name} size="sm" />
+                    <div className="min-w-0">
+                      <div className="truncate font-medium">{m.user.name}</div>
+                      {!m.may_join && <Badge tone="warning">no access</Badge>}
+                      {!m.on_server && <Badge tone="danger">not on the server</Badge>}
+                      {m.was_on_server && <Badge tone="neutral">was there before</Badge>}
+                      <Characters list={m.characters ?? []} needle={needle} />
+                    </div>
+                  </div>
+                </Td>
+                <Td>
+                  <div className="flex items-center gap-2.5">
+                    <Avatar src={m.avatar} name={m.username} size="xs" rounded="full" />
+                    <div className="min-w-0">
+                      <div className="truncate text-sm">{m.username}</div>
+                      {m.nickname && <div className="truncate text-xs text-subtle">{m.nickname}</div>}
+                    </div>
+                  </div>
+                </Td>
+                <Td>
+                  <div className="flex max-w-72 flex-wrap gap-1">
+                    {m.role_names.length ? m.role_names.map((r) => <Badge key={r} tone="accent">@{r}</Badge>) : <span className="text-xs text-subtle">none</span>}
+                  </div>
+                </Td>
+                <Td className="text-sm">
+                  {m.error ? <span className="text-warning-fg" title={m.error}>{m.error.length > 60 ? `${m.error.slice(0, 60)}…` : m.error}</span> : <span className="text-muted">{timeAgo(m.synced_at)}</span>}
+                </Td>
+                <Td align="right">
+                  <DropdownMenu>
+                    <DropdownTrigger asChild>
+                      <Button variant="ghost" size="sm">Actions</Button>
+                    </DropdownTrigger>
+                    <DropdownContent align="end">
+                      <DropdownItem onSelect={() => sync.mutate(m.user.id)}><Refresh /> Sync now</DropdownItem>
+                      <DropdownItem onSelect={() => window.open(`https://discord.com/users/${m.discord_id}`, "_blank", "noreferrer")}><ExternalLink /> Discord profile</DropdownItem>
+                      <DropdownSeparator />
+                      <DropdownItem onSelect={() => setRemove({ m, kick: false })}><Unlink /> Take the roles off</DropdownItem>
+                      {!m.was_on_server && <DropdownItem danger onSelect={() => setRemove({ m, kick: true })}><Trash /> Kick from this server</DropdownItem>}
+                    </DropdownContent>
+                  </DropdownMenu>
+                </Td>
+              </Tr>
+            ))}
+          </tbody>
+        </Table>
+      )}
+      <ConfirmDialog
+        open={!!remove}
+        onOpenChange={(o) => !o && setRemove(null)}
+        title={remove?.kick ? `Kick ${remove?.m.user.name} from ${server.name || "this server"}?` : `Take ${remove?.m.user.name}'s roles off on ${server.name || "this server"}?`}
+        description={remove?.kick
+          ? "They're removed from this server and no longer tracked. Their main Discord link stays; they can join again while they're in an allowed group."
+          : "The roles this site gave them there are taken away and they're no longer tracked. They stay on the server and their main Discord link stays."}
+        danger
+        confirmLabel={remove?.kick ? "Kick" : "Take the roles off"}
+        onConfirm={() => remove && end.mutateAsync({ id: remove.m.user.id, kick: remove.kick })}
+      />
+    </Card>
   );
 }

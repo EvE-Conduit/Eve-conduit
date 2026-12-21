@@ -8,7 +8,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 
 import { Check, Clock, DiscordLogo, ExternalLink, Refresh, Settings, Unlink } from "./icons";
-import { BASE, type Me } from "./types";
+import { BASE, type Me, type MemberServer } from "./types";
 
 export function useMe() {
   return useQuery({ queryKey: ["discord", "me"], queryFn: () => api.get<Me>(`${BASE}/me`) });
@@ -21,6 +21,53 @@ export function useStartLink() {
     onSuccess: ({ url }) => window.location.assign(url),
     onError: (e: Error) => toast.error(e.message),
   });
+}
+
+/** "Join <server>": a fresh Discord sign-in for that one extra server. */
+function useJoinServer() {
+  return useMutation({
+    mutationFn: (id: number) => api.post<{ url: string }>(`${BASE}/servers/${id}/join`),
+    onSuccess: ({ url }) => window.location.assign(url),
+    onError: (e: Error) => toast.error(e.message),
+  });
+}
+
+/** Extra servers (such as a SIG server) they may join because of their groups, and the ones they joined. */
+function ServersCard({ servers }: { servers: MemberServer[] }) {
+  const join = useJoinServer();
+  return (
+    <Card>
+      <CardHeader title="Other servers" description="Servers you may join because of your groups, such as a SIG's own server." />
+      <ul className="divide-y divide-border">
+        {servers.map((srv) => {
+          const m = srv.membership;
+          return (
+            <li key={srv.id} className="flex flex-col gap-3 px-card py-4 sm:flex-row sm:items-center">
+              <div className="min-w-0 flex-1 space-y-1.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-medium">{srv.name}</span>
+                  {m?.on_server ? <Badge tone="success"><Check className="size-3" /> Joined</Badge> : m ? <Badge tone="warning">Not on the server</Badge> : null}
+                  {!srv.may_join && <Badge tone="neutral">no access</Badge>}
+                </div>
+                {m?.error && <div className="text-xs text-warning-fg">{m.error}</div>}
+                {m && m.on_server && <RoleList roles={m.roles} empty="No roles from this site on it." />}
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {m?.on_server && (
+                  <a href={srv.url} target="_blank" rel="noreferrer"><Button><ExternalLink /> Open</Button></a>
+                )}
+                {srv.may_join && !m?.on_server && (
+                  <Button variant="primary" loading={join.isPending && join.variables === srv.id} onClick={() => join.mutate(srv.id)}>
+                    <DiscordLogo /> Join {srv.name}
+                  </Button>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </Card>
+  );
 }
 
 export function MemberPage() {
@@ -93,6 +140,11 @@ export function MemberPage() {
                   Access comes with your membership. Ask your corporation's leadership if you think you should have it.
                 </Alert>
               )}
+              {data.can_link && data.servers?.some((srv) => srv.may_join) && (
+                <p className="text-sm text-muted">
+                  After linking you can also join {data.servers.filter((srv) => srv.may_join).map((srv) => srv.name).join(", ")} from this page.
+                </p>
+              )}
             </div>
             {data.can_link && (
               <div className="border border-border bg-bg/40 p-4 text-sm">
@@ -139,6 +191,7 @@ export function MemberPage() {
                 </div>
               </div>
             </Card>
+            {data.servers?.length ? <ServersCard servers={data.servers} /> : null}
           </div>
           <Card className="h-fit">
             <CardHeader title="Your roles" description="Given by this site. Roles given by hand on Discord aren't touched." />
@@ -181,6 +234,8 @@ export function CallbackPage() {
   const sent = useRef(false);
   const [error, setError] = useState<string | null>(params.get("error") ? "You cancelled the sign-in with Discord." : null);
   const start = useStartLink();
+  // Back from "Join <server>" rather than from linking (the same redirect; the state tells them apart).
+  const joining = (params.get("state") ?? "").startsWith("srv-");
 
   useEffect(() => {
     const code = params.get("code");
@@ -194,8 +249,9 @@ export function CallbackPage() {
     api
       .post<Me>(`${BASE}/link/finish`, { code, state })
       .then((d) => {
-        qc.setQueryData(["discord", "me"], d);
-        toast.success(`Welcome to ${d.server || "the server"}, ${d.account?.username ?? ""}`);
+        const { joined_server, ...me } = d;
+        qc.setQueryData(["discord", "me"], me);
+        toast.success(`Welcome to ${joined_server || d.server || "the server"}, ${d.account?.username ?? ""}`);
         navigate("/p/discord", { replace: true });
       })
       .catch((e: Error) => setError(e.message));
@@ -206,7 +262,7 @@ export function CallbackPage() {
       <div className="grid min-h-[50vh] place-items-center">
         <div className="flex flex-col items-center gap-3 text-sm text-muted">
           <Spinner />
-          Linking your Discord account and adding you to the server…
+          {joining ? "Adding you to the server…" : "Linking your Discord account and adding you to the server…"}
         </div>
       </div>
     );
@@ -215,12 +271,12 @@ export function CallbackPage() {
     <Card className="mx-auto max-w-xl">
       <EmptyState
         icon={<DiscordLogo />}
-        title="Discord wasn't linked"
+        title={joining ? "You weren't added to the server" : "Discord wasn't linked"}
         description={error}
         action={
           <div className="flex gap-2">
-            <Link to="/p/discord"><Button variant="ghost">Back</Button></Link>
-            <Button variant="primary" loading={start.isPending} onClick={() => start.mutate()}>Try again</Button>
+            <Link to="/p/discord"><Button variant={joining ? "primary" : "ghost"}>Back</Button></Link>
+            {!joining && <Button variant="primary" loading={start.isPending} onClick={() => start.mutate()}>Try again</Button>}
           </div>
         }
       />

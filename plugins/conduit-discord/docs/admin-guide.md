@@ -204,6 +204,73 @@ links; Discord managers see everyone's. Links and their guests are kept; nothing
 
 The site learns a guest's Discord name, id and avatar, and keeps them with the link.
 
+## Extra servers (a SIG server)
+
+The same bot can look after more Discord servers than the main one. The usual case is a SIG that is open to the whole
+coalition: pilots from other alliances should not be on your alliance's main server, even limited to a few channels,
+because they would see the member list and anything a role is set wrong on. Give the SIG its own server instead.
+
+Each extra server has its own role mappings and a list of **groups that may join it**. Members of those groups see
+**Join <server>** on their Discord page once they have linked their Discord account (on the main server). Pressing it
+starts a new Discord sign-in for that one server; the site adds them with the server's mapped roles and nickname and
+forgets the Discord token straight away.
+
+### Setting up a SIG server
+
+1. Make the server on Discord (or use the SIG's existing one) and copy its id (Developer Mode → right-click the server
+   → **Copy Server ID**).
+2. In **Discord → Server setup → Other servers**, enter the **Server id** and pick **Who may join**: for a SIG from
+   the SIGs plugin, its **Vetted** group (and its **Probation** group, if it has one). None picked means nobody may
+   join. Click **Add server**.
+3. Click **Invite the bot to this server** and add the bot there with the permissions it asks for. In that server's
+   **Server Settings → Roles**, drag the bot's role above every role it should give.
+4. Click **Check connection**. It works like the main server's check: it lists missing bot permissions and mapped
+   roles above the bot.
+5. On the server's **Roles** tab, map groups and states to that server's roles, e.g. Vetted → `sig-member`. These
+   mappings are separate from the main server's. Set on Discord what each role may see; the bot never changes channel
+   settings.
+6. Hand out the SIG's link as usual. Once someone is vetted, the SIG's "You're in" page shows **Join the SIG server**,
+   which takes them to the Discord page.
+
+The Discord application needs nothing new: joining uses the same redirect as linking.
+
+Putting a group with administrator permissions on **Who may join** needs `site.manage_access`, the same rule as
+Recruitment and SIGs.
+
+### Settings per server
+
+| Setting | What it does |
+|---|---|
+| **Nickname** | The same placeholders as the main server. Empty leaves nicknames alone on that server. |
+| **Remove people who lose access from this server** | Off: people who may no longer be there only lose the roles this site gave them there. On: they are kicked. |
+| **Open** | Off pauses the server: nobody can join and nothing is changed on it until it is switched back on. |
+
+### Who is changed, and when
+
+- Only people who joined the server **from this site** are ever changed on it. Anyone else on that server (its
+  owners, people invited by hand) is never touched.
+- Someone who was **already on the server** when they pressed Join gets the roles, but is never kicked from it, not
+  even with kicking on or by **Unlink and kick**. Only the roles this site gave them are taken away. This is the same
+  rule as for guests who were on the main server before using a link.
+- People lose that server's roles (or are kicked, if set) when they are no longer in any of its allowed groups, or
+  lose `discord.access_discord`. This happens straight away on group, state and main-character changes, and the
+  6-hourly sync checks everyone again. For a SIG, leaving the alliance or coalition takes them out of its stage
+  groups, which takes them off the SIG server the same way.
+- When they come back into an allowed group, their roles come back without joining again (unless they were kicked).
+- **Unlinking** their Discord account ends every extra server too: the roles go, and they are kicked where the server
+  is set to kick. If Discord can't be reached, the link is kept, as on the main server.
+- The sign-in must be the same Discord account as the one linked here; another account is refused.
+
+### Members and removing a server
+
+The server's **Members** tab lists everyone who joined it from here, with their roles, whether they are still allowed
+(**no access** otherwise), and **was there before** for people who were on it before joining. **Sync now**, **Take the
+roles off** and **Kick from this server** work as on the main server; the last two stop tracking them, and their main
+Discord link stays.
+
+**Remove** on the server's **Setup** tab forgets the server, its mappings and who joined it. Nothing is changed on
+Discord: take the roles off there or remove the bot yourself.
+
 ## Day-to-day operation
 
 - **Header stats:** **Server**, **Linked members** (with the time of the last full sync) and **Sync problems**.
@@ -236,6 +303,8 @@ its roles.
 | `discord.guest_link_created` | Someone made a temporary access link |
 | `discord.guest_joined` | A guest joined the server through a temporary link |
 | `discord.guest_removed` | A guest's temporary access ended |
+| `discord.server_joined` | A member joined an extra server (such as a SIG server). Private: only sent to webhooks that pick it by name |
+| `discord.server_left` | A member lost their place or roles on an extra server. Private, like the one above |
 
 Send them to a channel under **Administration → Integrations**. The plugin has no Discord ping settings of its own.
 
@@ -257,13 +326,16 @@ Audit log entries (**Administration → Logs → Audit**):
 | Temporary access switched on or off, or its settings changed | `discord.guest_settings` |
 | Temporary link made / extended / withdrawn | `discord.guest_link`, `discord.guest_link_extended`, `discord.guest_link_revoked` |
 | One guest's access ended by hand | `discord.guest_removed` |
+| A member joins an extra server | `discord.server_join` |
+| An extra server added, changed or removed | `discord.server_added`, `discord.server_settings`, `discord.server_removed` |
+| A manager takes the roles off or kicks someone on an extra server | `discord.server_member_removed` |
 | **Sync everyone** | `discord.sync` |
 
 ## Background jobs
 
 | Job | Schedule | What it does |
 |---|---|---|
-| `sync-all` | Every 6 hours | Checks every linked member's roles and nickname, notices people who left the server, and applies access changes. |
+| `sync-all` | Every 6 hours | Checks every linked member's roles and nickname, notices people who left the server, and applies access changes. Extra servers are checked in the same run. |
 
 A member is also synced straight away when they join or leave a group, their state changes or they pick another
 main. Jobs only run while the plugin is enabled and setup is complete.

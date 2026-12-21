@@ -1,4 +1,5 @@
-"""Sync a member's Discord roles as soon as their groups, state or main character change."""
+"""Sync a member's Discord roles as soon as their groups, state or main character change (on the main server and on
+the extra servers they joined from here)."""
 
 from conduit.events import bus
 

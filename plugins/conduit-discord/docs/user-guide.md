@@ -53,6 +53,14 @@ Buttons:
 - Your nickname is set from a format your leadership chooses, for example `[TCORP] Pilot One`. If the format is
   empty, you can pick your own nickname on Discord. Nicknames are cut to Discord's 32-character limit.
 
+## Other servers (such as a SIG server)
+
+If you are in a group that may join another server, such as a SIG's own server, your Discord page lists it under
+**Other servers** with a **Join <server>** button. Link your Discord account first. Joining signs you in with Discord
+once more, for that server only; sign in as the same Discord account you linked. Your roles there follow your groups
+like on the main server, and you lose them (or are removed from that server) when you leave the group, for example
+when you leave the SIG. Unlinking your Discord account takes away what every server gave you.
+
 ## Temporary access links
 
 If you have the permission, **Temporary access** in the menu (or the **Temporary access** button on the Discord

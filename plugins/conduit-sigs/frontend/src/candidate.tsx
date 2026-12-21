@@ -159,6 +159,16 @@ export function JoinPage() {
               {data.membership!.stage === "probation"
                 ? `You're on probation until ${date(data.membership!.probation_until!)}, then fully vetted.`
                 : `You've been vetted for ${p.name} since ${date(data.membership!.since)}.`}
+              {data.discord_servers?.map((srv) => (
+                <div key={srv.id} className="mt-3 flex flex-wrap items-center gap-2">
+                  {srv.joined ? (
+                    <a href={srv.url} target="_blank" rel="noreferrer"><Button size="sm">Open {srv.name} on Discord</Button></a>
+                  ) : (
+                    <Link to={srv.join_page}><Button size="sm" variant="primary">Join the SIG server ({srv.name})</Button></Link>
+                  )}
+                  {!srv.joined && !srv.linked && <span className="text-xs text-muted">Link your Discord account first; the Discord page walks you through it.</span>}
+                </div>
+              ))}
             </Alert>
           )}
           {data.state === "requested" && (

@@ -59,13 +59,50 @@ class DiscordSettings(models.Model):
         return bool(self.client_id and self.client_secret and self.bot_token and self.guild_id)
 
 
+class ExtraServer(models.Model):
+    """Another Discord server the same bot is on, such as a SIG's own server open to the whole coalition. Only
+    members of ``allowed_groups`` may join it (from the Discord page, after linking their account on the main
+    server), and it has role mappings of its own. Nobody who was on it before joining through this site is ever
+    removed from it."""
+
+    guild_id = models.CharField(max_length=32, unique=True)
+    name = models.CharField(max_length=100, blank=True)
+    #: Like the main server's: placeholders {character} {corp_ticker} {corp} {alliance_ticker} {alliance}; empty
+    #: leaves nicknames alone.
+    nickname_format = models.CharField(max_length=100, default="[{corp_ticker}] {character}", blank=True)
+    #: Remove people from this server once they may no longer be on it, instead of only taking the roles away.
+    kick_without_access = models.BooleanField(default=False)
+    #: Who may join: members of any of these groups (and with discord.access_discord). None: nobody.
+    allowed_groups = models.ManyToManyField("auth.Group", blank=True, related_name="+")
+    #: Off: nobody can join, and nothing is changed on this server (a pause).
+    enabled = models.BooleanField(default=True)
+    last_full_sync = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["name", "pk"]
+
+    def __str__(self):
+        return self.name or self.guild_id
+
+
+class RoleMappingQuerySet(models.QuerySet):
+    def main(self):
+        """The main server's mappings (the ones without an extra server)."""
+        return self.filter(server__isnull=True)
+
+
 class RoleMapping(models.Model):
-    """Members of a group, or users in a state, get a Discord role."""
+    """Members of a group, or users in a state, get a Discord role (on the main server, or on an extra one)."""
 
     group = models.ForeignKey("auth.Group", null=True, blank=True, on_delete=models.CASCADE, related_name="+")
     state = models.ForeignKey("access.State", null=True, blank=True, on_delete=models.CASCADE, related_name="+")
+    #: None: the main server (every mapping made before 1.5.0).
+    server = models.ForeignKey(ExtraServer, null=True, blank=True, on_delete=models.CASCADE, related_name="mappings")
     role_id = models.CharField(max_length=32)
     role_name = models.CharField(max_length=100, blank=True)
+
+    objects = RoleMappingQuerySet.as_manager()
 
     class Meta:
         constraints = [
@@ -73,8 +110,13 @@ class RoleMapping(models.Model):
                 condition=models.Q(group__isnull=False, state__isnull=True) | models.Q(group__isnull=True, state__isnull=False),
                 name="discord_mapping_group_or_state",
             ),
-            models.UniqueConstraint(fields=["group", "role_id"], name="discord_unique_group_role"),
-            models.UniqueConstraint(fields=["state", "role_id"], name="discord_unique_state_role"),
+            # NULLs never clash in a unique index (SQLite, PostgreSQL), so the main server gets its own pair.
+            models.UniqueConstraint(fields=["group", "role_id"], condition=models.Q(server__isnull=True), name="discord_unique_group_role"),
+            models.UniqueConstraint(fields=["state", "role_id"], condition=models.Q(server__isnull=True), name="discord_unique_state_role"),
+            models.UniqueConstraint(fields=["server", "group", "role_id"], condition=models.Q(server__isnull=False),
+                                    name="discord_unique_server_group_role"),
+            models.UniqueConstraint(fields=["server", "state", "role_id"], condition=models.Q(server__isnull=False),
+                                    name="discord_unique_server_state_role"),
         ]
 
 
@@ -105,6 +147,30 @@ class DiscordAccount(models.Model):
 
     def __str__(self):
         return self.username
+
+
+class ServerMembership(models.Model):
+    """A linked member who joined an extra server through this site. Only these people are ever changed on an extra
+    server: whoever was there without joining from here is left alone. No Discord token is kept: the one used to
+    add them is forgotten straight away."""
+
+    account = models.ForeignKey(DiscordAccount, on_delete=models.CASCADE, related_name="servers")
+    server = models.ForeignKey(ExtraServer, on_delete=models.CASCADE, related_name="memberships")
+    joined_at = models.DateTimeField(auto_now_add=True)
+    #: Whether they were on the server at the last sync.
+    on_server = models.BooleanField(default=True)
+    #: The mapped roles they had at the last sync.
+    roles = models.JSONField(default=list, blank=True)
+    nickname = models.CharField(max_length=32, blank=True)
+    synced_at = models.DateTimeField(null=True, blank=True)
+    sync_error = models.CharField(max_length=300, blank=True)
+    #: They were on the server before joining through this site, so they are never removed from it (only the roles
+    #: this site gave them are taken away), like guests who were there before using a link.
+    was_on_server = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ["joined_at"]
+        constraints = [models.UniqueConstraint(fields=["account", "server"], name="discord_one_membership_per_server")]
 
 
 class GuestLink(models.Model):

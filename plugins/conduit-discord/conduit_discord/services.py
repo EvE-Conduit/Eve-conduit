@@ -43,11 +43,11 @@ def has_access(user) -> bool:
 
 
 def desired_roles(user, mappings: list[RoleMapping] | None = None) -> set[str]:
-    """The managed roles this member should have."""
+    """The managed roles this member should have (on the main server, unless given another server's mappings)."""
     if not has_access(user):
         return set()
     if mappings is None:
-        mappings = list(RoleMapping.objects.all())
+        mappings = list(RoleMapping.objects.main())
     group_ids = set(user.groups.values_list("pk", flat=True))
     return {m.role_id for m in mappings if (m.group_id and m.group_id in group_ids) or (m.state_id and m.state_id == user.state_id)}
 
@@ -127,14 +127,24 @@ def explain(exc: api.DiscordError) -> str:
     return str(exc)
 
 
-def sync_user(user, s: DiscordSettings | None = None, mappings: list[RoleMapping] | None = None) -> str:
-    """Bring one member's roles and nickname up to date. Returns "" when it worked, else what went wrong."""
+def sync_user(user, s: DiscordSettings | None = None, mappings: list[RoleMapping] | None = None,
+              server_mappings: dict | None = None) -> str:
+    """Bring one member's roles and nickname up to date, on the main server and on the extra servers they joined from
+    here. Returns "" when the main server worked, else what went wrong there (extra servers keep their own result)."""
+    from . import servers
+
     s = s or DiscordSettings.load()
+    error = _sync_main(user, s, mappings)
+    servers.sync_user(user, s, server_mappings)
+    return error
+
+
+def _sync_main(user, s: DiscordSettings, mappings: list[RoleMapping] | None) -> str:
     acct = DiscordAccount.objects.filter(user=user).first()
     if acct is None or not s.configured:
         return ""
     if mappings is None:
-        mappings = list(RoleMapping.objects.all())
+        mappings = list(RoleMapping.objects.main())
     # Also the roles given at the last sync: their mapping may have been removed since.
     managed = {m.role_id for m in mappings} | set(acct.roles)
     try:
@@ -178,15 +188,20 @@ def sync_all() -> dict:
     s = DiscordSettings.load()
     if not s.configured:
         return {"synced": 0, "failed": 0}
-    mappings = list(RoleMapping.objects.all())
+    from . import servers
+
+    mappings = list(RoleMapping.objects.main())
+    server_mappings = servers.mappings_by_server()
     synced = failed = 0
     for acct in DiscordAccount.objects.select_related("user__main_character__corporation", "user__main_character__alliance"):
-        if sync_user(acct.user, s, mappings):
+        if sync_user(acct.user, s, mappings, server_mappings):
             failed += 1
         else:
             synced += 1
-    s.last_full_sync = timezone.now()
+    now = timezone.now()
+    s.last_full_sync = now
     s.save(update_fields=["last_full_sync"])
+    servers.ExtraServer.objects.filter(enabled=True).update(last_full_sync=now)
     return {"synced": synced, "failed": failed}
 
 
@@ -252,7 +267,11 @@ def finish_link(request, code: str, state: str) -> DiscordAccount:
 
 
 def _forget(acct: DiscordAccount, summary: str) -> None:
+    from . import servers
+
     user = acct.user
+    # Removed from the main server: whatever extra servers they joined from here end too. The link goes either way.
+    servers.end_memberships(acct, strict=False)
     bus.emit("discord.unlinked", user_id=user.pk, user=user.display_name, discord=acct.username, summary=summary, level="warning")
     acct.delete()
     recheck_compliance(user.pk)
@@ -271,15 +290,21 @@ def unlink(user, *, kick: bool | None = None, reason: str = "", notify_user: boo
     if acct is None:
         raise LinkError("No Discord account is linked", 404)
     s = DiscordSettings.load()
+    # An administrator's "unlink and kick" kicks from the extra servers too; otherwise each follows its own setting.
+    kick_extra = bool(kick)
     if kick is None:
         kick = s.kick_without_access
     if s.configured:
+        from . import servers
+
         try:
+            # The extra servers first: once the link is forgotten nothing would ever take their roles away there.
+            servers.end_memberships(acct, kick=kick_extra, strict=not force)
             if kick:
                 api.kick(s.bot_token, s.guild_id, acct.discord_id)
             else:
                 member = api.member(s.bot_token, s.guild_id, acct.discord_id)
-                managed = set(RoleMapping.objects.values_list("role_id", flat=True)) | set(acct.roles)
+                managed = set(RoleMapping.objects.main().values_list("role_id", flat=True)) | set(acct.roles)
                 if member is not None and managed & set(member.get("roles", [])):
                     api.modify_member(s.bot_token, s.guild_id, acct.discord_id, roles=sorted(set(member["roles"]) - managed))
         except api.DiscordError as exc:
@@ -302,43 +327,47 @@ def _bits(value) -> int:
         return 0
 
 
-def server_check(s: DiscordSettings | None = None) -> dict:
-    """Ask Discord about the server: its roles, where the bot stands, and anything that will stop syncing."""
+def server_check(s: DiscordSettings | None = None, server=None) -> dict:
+    """Ask Discord about the server: its roles, where the bot stands, and anything that will stop syncing.
+    ``server``: an extra server (ExtraServer) instead of the main one; the same bot looks at it."""
     s = s or DiscordSettings.load()
-    if not (s.bot_token and s.guild_id):
+    guild_id = server.guild_id if server is not None else s.guild_id
+    if not (s.bot_token and guild_id):
         raise LinkError("Enter the bot token and the server id first")
+    invite_hint = "the server's bot invite link" if server is not None else "the link under step 2"
     try:
-        g = api.guild(s.bot_token, s.guild_id)
-        role_list = api.roles(s.bot_token, s.guild_id)
+        g = api.guild(s.bot_token, guild_id)
+        role_list = api.roles(s.bot_token, guild_id)
         bot = api.bot_user(s.bot_token)
-        bot_member = api.member(s.bot_token, s.guild_id, bot["id"])
+        bot_member = api.member(s.bot_token, guild_id, bot["id"])
     except api.DiscordError as exc:
         if exc.status in (403, 404):
-            raise LinkError("The bot can't see that server. Invite it with the link under step 2, and check the server id.") from None
+            raise LinkError(f"The bot can't see that server. Invite it with {invite_hint}, and check the server id.") from None
         raise LinkError(explain(exc)) from None
     by_id = {r["id"]: r for r in role_list}
     bot_roles = [by_id[r] for r in (bot_member or {}).get("roles", []) if r in by_id]
-    everyone = by_id.get(s.guild_id, {})
+    everyone = by_id.get(guild_id, {})
     perms = _bits(everyone.get("permissions"))
     for r in bot_roles:
         perms |= _bits(r.get("permissions"))
     top = max((r["position"] for r in bot_roles), default=0)
     problems = []
     if bot_member is None:
-        problems.append("The bot isn't on the server. Invite it with the link under step 2.")
+        problems.append(f"The bot isn't on the server. Invite it with {invite_hint}.")
     elif not perms & api.ADMINISTRATOR:
         for bit, label in ((api.MANAGE_ROLES, "Manage Roles"), (api.MANAGE_NICKNAMES, "Manage Nicknames"),
                            (api.CREATE_INSTANT_INVITE, "Create Invite"), (api.KICK_MEMBERS, "Kick Members")):
             if not perms & bit:
                 problems.append(f"The bot's role is missing the {label} permission.")
-    mapped = set(RoleMapping.objects.values_list("role_id", flat=True))
+    server_mappings = RoleMapping.objects.filter(server=server) if server is not None else RoleMapping.objects.main()
+    mapped = set(server_mappings.values_list("role_id", flat=True))
     for rid in sorted(mapped):
         r = by_id.get(rid)
         if r is None:
             problems.append("A mapped role no longer exists on the server; remove it from the role mapping.")
         elif r["position"] >= top:
             problems.append(f"The role {r['name']} is above the bot's own role, so the bot can't give it. Drag the bot's role above it in Server Settings → Roles.")
-    if s.guest_enabled:
+    if s.guest_enabled and server is None:
         r = by_id.get(s.guest_role_id)
         if r is None:
             problems.append("The role for temporary guests no longer exists on the server; choose another under Temporary access.")
@@ -353,10 +382,14 @@ def server_check(s: DiscordSettings | None = None) -> dict:
             problems.append(f"The temporary role {t['name']} is above the bot's own role, so guests can't be given it. Drag the bot's role above it in Server Settings → Roles.")
         elif t is not None and t["name"] != s.guest_temp_role_name:
             s.guest_temp_role_name = t["name"][:100]
-    s.guild_name = g.get("name", "")[:100]
-    s.save(update_fields=["guild_name", "guest_role_name", "guest_temp_role_name"])
+    if server is not None:
+        server.name = g.get("name", "")[:100] or server.name
+        server.save(update_fields=["name"])
+    else:
+        s.guild_name = g.get("name", "")[:100]
+        s.save(update_fields=["guild_name", "guest_role_name", "guest_temp_role_name"])
     # Refresh stored role names, which members see.
-    for m in RoleMapping.objects.all():
+    for m in server_mappings:
         if m.role_id in by_id and m.role_name != by_id[m.role_id]["name"]:
             m.role_name = by_id[m.role_id]["name"][:100]
             m.save(update_fields=["role_name"])
@@ -366,8 +399,8 @@ def server_check(s: DiscordSettings | None = None) -> dict:
         "bot": {"id": bot["id"], "name": bot.get("username", ""), "on_server": bot_member is not None},
         "roles": [
             {"id": r["id"], "name": r["name"], "color": f"#{r['color']:06x}" if r.get("color") else None, "position": r["position"],
-             "assignable": r["position"] < top and not r.get("managed") and r["id"] != s.guild_id}
-            for r in sorted(role_list, key=lambda r: -r["position"]) if r["id"] != s.guild_id
+             "assignable": r["position"] < top and not r.get("managed") and r["id"] != guild_id}
+            for r in sorted(role_list, key=lambda r: -r["position"]) if r["id"] != guild_id
         ],
         "problems": problems,
     }

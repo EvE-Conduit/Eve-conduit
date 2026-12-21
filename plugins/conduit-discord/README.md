@@ -26,6 +26,12 @@ groups, state and main character.
   bot's own). Map groups and states to Discord roles, and see every linked member with their roles and the last
   sync result, with sync, unlink and kick (an administrator can force an unlink while Discord is unreachable; the
   roles then stay on Discord).
+- **Extra servers, such as a SIG server** (1.5.0): the same bot looks after more servers, each with its own role
+  mappings, nickname format and a list of groups who may join it (e.g. a SIG's Vetted group). Those members see
+  "Join <server>" on the Discord page once they've linked Discord; it adds them with that server's roles and the token
+  is forgotten straight away. Leaving every allowed group takes the roles away there, or kicks them if the server is
+  set to; nobody who was on that server before joining from here is ever kicked, and nobody who didn't join from
+  here is touched. Server setup has a connection check, a bot invite link, role mappings and a Members list per server.
 - **Mains and alts:** each linked member shows their main character and their alts, and the search finds a Discord
   account from any of those character names. Alts are only listed for people who may open those characters' sheets
   (the core `sheet.view_*` permissions; administrators see everyone's), so managing Discord doesn't reveal whose alt
@@ -61,4 +67,5 @@ Setting up (also shown in Server setup):
 
 The client secret and bot token are encrypted in the database like SSO tokens and never sent back to the browser.
 
-Events for webhooks: `discord.linked`, `discord.unlinked`.
+Events for webhooks: `discord.linked`, `discord.unlinked`, and (private, picked by name) `discord.server_joined`,
+`discord.server_left`.

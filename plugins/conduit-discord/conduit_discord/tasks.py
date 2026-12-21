@@ -30,6 +30,21 @@ def sync_all():
 
 
 @shared_task(ignore_result=True)
+def sync_server(server_id: int):
+    """Everyone who joined one extra server from here (after its role mappings changed)."""
+    from conduit.plugins.services import is_enabled
+
+    from . import servers
+    from .discord_api import allow_waiting
+    from .models import ExtraServer
+
+    server = ExtraServer.objects.filter(pk=server_id).first()
+    if server is not None and is_enabled("discord"):
+        with allow_waiting():
+            return servers.sync_server(server)
+
+
+@shared_task(ignore_result=True)
 def end_guest_stays():
     """Remove guests whose temporary link ran out or was withdrawn."""
     from conduit.plugins.services import is_enabled

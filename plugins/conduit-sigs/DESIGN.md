@@ -44,7 +44,7 @@ sees only the SIG and nothing of the corp or alliance site:
 - **Sign in with EVE Online to request access.** EVE login takes them through `?next=` back to that program's request
   form (`/p/sigs/join/blops`). It shows that one program only, not a list, and not Recruitment.
 - Someone already signed in goes straight to the form. If they already have a request open, they go to its status.
-  If they're already Vetted, they go to "You're in" (with the Discord join button once Phase 2 is in).
+  If they're already Vetted, they go to "You're in", with a **Join the SIG server** button (Phase 2).
 - Not eligible (alliance not on the list): the page says so before they ask, with no form.
 - Managers see **Copy link** next to each program, and can switch the link off (the page then says the SIG
   isn't taking requests) or change the slug (the old link stops working).
@@ -141,7 +141,13 @@ webhooks that pick them by name. Discord pings for new requests, as in Recruitme
 
 **Group rule:** "Vetted for program X". It lets a smart group, Mumble or TeamSpeak follow vetting too.
 
-## Phase 2 — a separate SIG Discord server (Discord plugin 1.5.0) — the main target
+## Phase 2 — a separate SIG Discord server (Discord plugin 1.5.0) — the main target — **done**
+
+Built in Discord 1.5.0 (see the Discord admin guide, "Extra servers (a SIG server)"). Server setup has an **Other
+servers** tab with a server picker; each server has its own setup and connection check, bot invite link, role
+mappings and Members list. "Join <server>" uses the same OAuth redirect as linking, refuses a Discord account other
+than the linked one, and never kicks anyone who was on the server before joining from here. The SIGs "You're in"
+state shows **Join the SIG server** for extra servers open to the program's Vetted or Probation group (SIGs 1.0.1).
 
 Because the SIG is open to the whole coalition, putting other alliances' pilots on our alliance Discord (even
 limited to a few channels) gives them the member list and anything a role is set wrong on. **A separate SIG server
@@ -164,4 +170,4 @@ second bot.
 1. Phase 1 back end: models, services, API, checks, votes, stage → group moves, tests.
 2. Phase 1 front end: Requests (candidate), Queue and Request page (vetters), Programs (managers).
 3. Docs: user and admin guide, README entry in `plugins/README.md`.
-4. Phase 2 in the Discord plugin, straight after Phase 1.
+4. Phase 2 in the Discord plugin, straight after Phase 1. Done: Discord 1.5.0.

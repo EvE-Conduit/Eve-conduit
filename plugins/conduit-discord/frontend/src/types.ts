@@ -25,6 +25,27 @@ export interface Me {
   roles: string[];
   roles_due: string[];
   nickname: string | null;
+  /** Extra servers (such as a SIG server) they may join or have joined; left out when there are none. */
+  servers?: MemberServer[];
+  /** Set when they just came back from joining an extra server. */
+  joined_server?: string;
+}
+
+export interface MemberServer {
+  id: number;
+  name: string;
+  url: string;
+  /** In one of the groups allowed on it (and may use Discord here). */
+  may_join: boolean;
+  /** Joined from here; null if not (yet). */
+  membership: {
+    on_server: boolean;
+    error: string;
+    nickname: string;
+    roles: string[];
+    joined_at: string;
+    synced_at: string | null;
+  } | null;
 }
 
 export interface Mapping {
@@ -73,6 +94,44 @@ export interface Admin {
   groups: { id: number; name: string }[];
   states: { id: number; name: string; color: string }[];
   stats: { linked: number; errors: number };
+  /** Extra servers, such as a SIG server. */
+  servers: ExtraServer[];
+}
+
+export interface ExtraServer {
+  id: number;
+  guild_id: string;
+  name: string;
+  nickname_format: string;
+  kick_without_access: boolean;
+  /** Off: a pause. Nobody can join and nothing is changed on it. */
+  enabled: boolean;
+  /** Who may join: members of these groups. */
+  allowed_groups: { id: number; name: string }[];
+  last_full_sync: string | null;
+  invite_url: string | null;
+  mappings: Mapping[];
+  stats: { joined: number; errors: number };
+}
+
+/** Someone who joined an extra server from here. */
+export interface ServerMember {
+  id: number;
+  discord_id: string;
+  username: string;
+  avatar: string;
+  user: { id: number; name: string; portrait: string };
+  /** Still in an allowed group (and may use Discord here). */
+  may_join: boolean;
+  on_server: boolean;
+  /** On the server before joining from here: never removed from it. */
+  was_on_server: boolean;
+  nickname: string;
+  role_names: string[];
+  joined_at: string;
+  synced_at: string | null;
+  error: string;
+  characters?: LinkedCharacter[];
 }
 
 export interface DiscordRole {
