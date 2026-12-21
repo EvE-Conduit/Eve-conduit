@@ -3,7 +3,7 @@
 Each release's section below becomes its notes on GitHub and in Administration → Updates.
 Versions follow `MAJOR.MINOR.PATCH`.
 
-## Unreleased
+## 0.5.59
 
 Fixes from a second full security review before going live, and from a third full audit (proof tests for every
 finding; each now has a regression test).
