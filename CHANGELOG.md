@@ -3,6 +3,12 @@
 Each release's section below becomes its notes on GitHub and in Administration → Updates.
 Versions follow `MAJOR.MINOR.PATCH`.
 
+## 0.5.61
+
+### Fixed
+- **Windows installer:** a download that breaks off, or a bad copy from a publisher's server, is tried again (up to
+  three times) instead of failing the install. Every copy is still checked against its pinned SHA-256.
+
 ## 0.5.60
 
 ### Security
