@@ -3,7 +3,7 @@
 Each release's section below becomes its notes on GitHub and in Administration → Updates.
 Versions follow `MAJOR.MINOR.PATCH`.
 
-## Unreleased
+## 0.5.60
 
 ### Security
 - **Pinned dependencies:** every Python package the backend needs is now pinned to an exact version and the hash of
