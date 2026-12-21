@@ -3,7 +3,7 @@ import { useMutation as A, useQuery as j, useQueryClient as M } from "@tanstack/
 import { Link as N } from "react-router";
 import { useEffect as ne, useState as P } from "react";
 import { Fragment as F, jsx as I, jsxs as L } from "react/jsx-runtime";
-//#region src/icons.tsx
+// src/icons.tsx
 function R({ children: e, className: t = "size-4" }) {
 	return /* @__PURE__ */ I("svg", {
 		viewBox: "0 0 24 24",
@@ -215,40 +215,8 @@ function Z({ url: e, value: n, onChange: r, placeholder: i, empty: a, render: o 
 		})]
 	});
 }
-//#endregion
-//#region src/manage.tsx
-var Q = ["store", "manage"];
-function le() {
-	let { data: e, isLoading: t } = j({
-		queryKey: Q,
-		queryFn: () => E.get(`${K}/manage`)
-	});
-	return /* @__PURE__ */ L(F, { children: [
-		/* @__PURE__ */ L(N, {
-			to: "/p/store",
-			className: "mb-4 inline-flex items-center gap-1.5 text-sm text-muted hover:text-text",
-			children: [/* @__PURE__ */ I(W, {}), " Store"]
-		}),
-		/* @__PURE__ */ I(p, {
-			eyebrow: "Corp Store",
-			title: "Manage the store",
-			icon: /* @__PURE__ */ I(H, {}),
-			description: "What's for sale, how members earn points, and points given by hand."
-		}),
-		t || !e ? /* @__PURE__ */ I(h, { className: "h-64" }) : /* @__PURE__ */ L("div", {
-			className: "grid gap-6 xl:grid-cols-[1fr_420px]",
-			children: [/* @__PURE__ */ I(de, { items: e.items }), /* @__PURE__ */ L("div", {
-				className: "space-y-6",
-				children: [
-					/* @__PURE__ */ I(he, { settings: e.settings }),
-					/* @__PURE__ */ I(ge, { awards: e.awards }),
-					/* @__PURE__ */ I(l, { plugin: "store" })
-				]
-			})]
-		})
-	] });
-}
-var ue = {
+// src/manage.tsx
+var Q = ["store", "manage"], le = {
 	name: "",
 	description: "",
 	type_id: null,
@@ -260,7 +228,7 @@ var ue = {
 	active: !0,
 	order: 0
 };
-function de({ items: e }) {
+function ue({ items: e }) {
 	let t = M(), [a, c] = P(null), [l, d] = P(null);
 	return /* @__PURE__ */ L(i, {
 		className: "self-start",
@@ -271,7 +239,7 @@ function de({ items: e }) {
 				actions: /* @__PURE__ */ L(r, {
 					variant: "primary",
 					size: "sm",
-					onClick: () => c({ ...ue }),
+					onClick: () => c({ ...le }),
 					children: [/* @__PURE__ */ I(ae, {}), " Add item"]
 				})
 			}),
@@ -326,7 +294,7 @@ function de({ items: e }) {
 					]
 				}, e.id))
 			}),
-			a && /* @__PURE__ */ I(fe, {
+			a && /* @__PURE__ */ I(et, {
 				draft: a,
 				onClose: () => c(null)
 			}),
@@ -342,8 +310,8 @@ function de({ items: e }) {
 		]
 	});
 }
-var $ = (e) => e.trim() === "" ? null : Math.max(0, Math.floor(Number(e)) || 0);
-function fe({ draft: e, onClose: t }) {
+var de = (e) => e.trim() === "" ? null : Math.max(0, Math.floor(Number(e)) || 0);
+function et({ draft: e, onClose: t }) {
 	let n = M(), [i, a] = P(e), o = (e) => a((t) => ({
 		...t,
 		...e
@@ -451,7 +419,7 @@ function fe({ draft: e, onClose: t }) {
 						type: "number",
 						min: 0,
 						value: i.stock ?? "",
-						onChange: (e) => o({ stock: $(e.target.value) })
+						onChange: (e) => o({ stock: de(e.target.value) })
 					})
 				}),
 				/* @__PURE__ */ I(d, {
@@ -461,7 +429,7 @@ function fe({ draft: e, onClose: t }) {
 						type: "number",
 						min: 1,
 						value: i.per_member_limit ?? "",
-						onChange: (e) => o({ per_member_limit: $(e.target.value) })
+						onChange: (e) => o({ per_member_limit: de(e.target.value) })
 					})
 				}),
 				/* @__PURE__ */ L("label", {
@@ -475,7 +443,7 @@ function fe({ draft: e, onClose: t }) {
 		})
 	});
 }
-var pe = [
+var tt = [
 	{
 		key: "referral_points",
 		plugin: "recruit",
@@ -498,13 +466,13 @@ var pe = [
 		hint: "To the mentor, when their mentee graduates."
 	}
 ];
-function me({ state: e, name: t }) {
+function nt({ state: e, name: t }) {
 	return e.enabled ? null : /* @__PURE__ */ I(n, {
 		tone: "warning",
 		children: e.installed ? `${t} is switched off` : `needs ${t}`
 	});
 }
-function he({ settings: e }) {
+function rt({ settings: e }) {
 	let t = M(), [n, s] = P(e), c = A({
 		mutationFn: () => E.put(`${K}/settings`, n),
 		onSuccess: (e) => {
@@ -521,14 +489,14 @@ function he({ settings: e }) {
 	}), /* @__PURE__ */ L(a, {
 		className: "space-y-4",
 		children: [
-			pe.map((t) => /* @__PURE__ */ L("div", {
+			tt.map((t) => /* @__PURE__ */ L("div", {
 				className: "grid grid-cols-[1fr_96px] items-start gap-3",
 				children: [/* @__PURE__ */ L("div", { children: [/* @__PURE__ */ L("div", {
 					className: "flex flex-wrap items-center gap-2 text-sm font-medium",
 					children: [
 						t.label,
 						" ",
-						/* @__PURE__ */ I(me, {
+						/* @__PURE__ */ I(nt, {
 							state: e.sources[t.plugin],
 							name: t.name
 						})
@@ -551,7 +519,7 @@ function he({ settings: e }) {
 				className: "flex items-start justify-between gap-3",
 				children: [/* @__PURE__ */ L("div", { children: [/* @__PURE__ */ L("div", {
 					className: "flex flex-wrap items-center gap-2 text-sm font-medium",
-					children: ["Industry projects ", /* @__PURE__ */ I(me, {
+					children: ["Industry projects ", /* @__PURE__ */ I(nt, {
 						state: e.sources.projects,
 						name: "Industry Projects"
 					})]
@@ -567,6 +535,25 @@ function he({ settings: e }) {
 					"aria-label": "Points from industry projects"
 				})]
 			}),
+			n.projects_enabled && /* @__PURE__ */ L("div", {
+				className: "grid grid-cols-[1fr_96px] items-start gap-3",
+				children: [/* @__PURE__ */ L("div", { children: [/* @__PURE__ */ I("div", {
+					className: "text-sm font-medium",
+					children: "Monthly limit from industry projects"
+				}), /* @__PURE__ */ I("p", {
+					className: "text-xs text-muted",
+					children: "The most points one member gets from projects in a month (EVE time); 0 for no limit. Points held back are in the audit log."
+				})] }), /* @__PURE__ */ I(f, {
+					type: "number",
+					min: 0,
+					"aria-label": "Monthly limit from industry projects",
+					value: n.projects_monthly_cap,
+					onChange: (e) => s({
+						...n,
+						projects_monthly_cap: Math.max(0, Math.floor(Number(e.target.value)) || 0)
+					})
+				})]
+			}),
 			/* @__PURE__ */ I("div", {
 				className: "flex justify-end border-t border-border pt-4",
 				children: /* @__PURE__ */ I(r, {
@@ -579,7 +566,7 @@ function he({ settings: e }) {
 		]
 	})] });
 }
-function ge({ awards: n }) {
+function it({ awards: n }) {
 	let s = M(), [c, l] = P(null), [u, p] = P(""), [m, h] = P(""), g = Math.trunc(Number(u)) || 0, _ = A({
 		mutationFn: () => E.post(`${K}/awards`, {
 			user_id: c.id,
@@ -597,7 +584,7 @@ function ge({ awards: n }) {
 	return /* @__PURE__ */ L(i, { children: [
 		/* @__PURE__ */ I(o, {
 			title: "Give or take points",
-			description: "For anything the automatic sources don't cover. The member is told why; it's in the audit log."
+			description: "For anything the automatic sources don't cover. The member is told why; it's in the audit log. Below: points given by hand and for industry project deliveries."
 		}),
 		/* @__PURE__ */ L(a, {
 			className: "space-y-4",
@@ -683,7 +670,7 @@ function ge({ awards: n }) {
 						}), /* @__PURE__ */ L("div", {
 							className: "text-xs text-subtle",
 							children: [
-								e.by,
+								e.source === "projects" ? `Industry project${e.by ? `, confirmed by ${e.by}` : ""}` : e.by,
 								" · ",
 								O(e.created_at)
 							]
@@ -698,297 +685,7 @@ function ge({ awards: n }) {
 		})
 	] });
 }
-//#endregion
-//#region src/mine.tsx
-function _e() {
-	let e = M(), { data: t, isLoading: a } = j({
-		queryKey: ["store", "history"],
-		queryFn: () => E.get(`${K}/me/history`)
-	}), [c, l] = P(null);
-	return /* @__PURE__ */ L(F, { children: [
-		/* @__PURE__ */ L(N, {
-			to: "/p/store",
-			className: "mb-4 inline-flex items-center gap-1.5 text-sm text-muted hover:text-text",
-			children: [/* @__PURE__ */ I(W, {}), " Store"]
-		}),
-		/* @__PURE__ */ I(p, {
-			eyebrow: "Corp Store",
-			title: "My points",
-			icon: /* @__PURE__ */ I(B, {}),
-			description: "What you earned, what you spent, and your orders.",
-			actions: t ? /* @__PURE__ */ I("span", {
-				className: "text-2xl font-semibold",
-				children: /* @__PURE__ */ I(J, { value: t.balance })
-			}) : void 0
-		}),
-		a || !t ? /* @__PURE__ */ I(h, { className: "h-64" }) : /* @__PURE__ */ L("div", {
-			className: "space-y-6",
-			children: [/* @__PURE__ */ L(i, { children: [/* @__PURE__ */ I(o, { title: "Orders" }), t.orders.length === 0 ? /* @__PURE__ */ I(u, {
-				icon: /* @__PURE__ */ I(V, {}),
-				title: "No orders yet",
-				description: /* @__PURE__ */ L(F, { children: [
-					"Spend your points in the ",
-					/* @__PURE__ */ I(N, {
-						to: "/p/store",
-						className: "underline",
-						children: "store"
-					}),
-					"."
-				] })
-			}) : /* @__PURE__ */ I("ul", {
-				className: "divide-y divide-border",
-				children: t.orders.map((e) => /* @__PURE__ */ L("li", {
-					className: "flex flex-wrap items-center gap-3 px-card py-3 text-sm",
-					children: [
-						/* @__PURE__ */ I(X, {
-							icon: e.item.icon,
-							name: e.item.name,
-							className: "size-8"
-						}),
-						/* @__PURE__ */ L("div", {
-							className: "min-w-0 flex-1",
-							children: [
-								/* @__PURE__ */ L("div", {
-									className: "font-medium",
-									children: [
-										e.quantity,
-										" × ",
-										e.item.name
-									]
-								}),
-								/* @__PURE__ */ L("div", {
-									className: "text-xs text-muted",
-									children: [
-										"Ordered ",
-										ee(e.created_at),
-										e.handled_by && e.handled_at && ` · ${e.status === "fulfilled" ? "handed over" : "cancelled"} by ${e.handled_by} ${O(e.handled_at)}`
-									]
-								}),
-								e.note && /* @__PURE__ */ L("p", {
-									className: "mt-1 whitespace-pre-line text-xs italic text-muted",
-									children: [
-										"“",
-										e.note,
-										"”"
-									]
-								})
-							]
-						}),
-						/* @__PURE__ */ I(J, {
-							value: e.points,
-							className: "text-xs"
-						}),
-						/* @__PURE__ */ I(Y, { status: e.status }),
-						e.status === "pending" && /* @__PURE__ */ I(r, {
-							size: "sm",
-							variant: "ghost",
-							className: "text-danger-fg",
-							onClick: () => l(e),
-							children: "Cancel"
-						})
-					]
-				}, e.id))
-			})] }), /* @__PURE__ */ L(i, { children: [/* @__PURE__ */ I(o, {
-				title: "Points",
-				description: "Newest first."
-			}), t.entries.length === 0 ? /* @__PURE__ */ I(u, {
-				icon: /* @__PURE__ */ I(B, {}),
-				title: "No points yet",
-				description: "Refer a recruit, fly in fleets, mentor a new member or deliver to an industry project."
-			}) : /* @__PURE__ */ L(b, { children: [/* @__PURE__ */ I(y, { children: /* @__PURE__ */ L("tr", { children: [
-				/* @__PURE__ */ I(w, { children: "What for" }),
-				/* @__PURE__ */ I(w, { children: "From" }),
-				/* @__PURE__ */ I(w, {
-					align: "right",
-					children: "Points"
-				}),
-				/* @__PURE__ */ I(w, {
-					align: "right",
-					children: "When"
-				})
-			] }) }), /* @__PURE__ */ I("tbody", { children: t.entries.map((e) => /* @__PURE__ */ L(T, { children: [
-				/* @__PURE__ */ L(S, { children: [e.reason, e.by && e.source === "manual" && /* @__PURE__ */ L("span", {
-					className: "text-xs text-subtle",
-					children: [" · ", e.by]
-				})] }),
-				/* @__PURE__ */ I(S, { children: /* @__PURE__ */ I(n, {
-					tone: "neutral",
-					children: ce[e.source]
-				}) }),
-				/* @__PURE__ */ L(S, {
-					align: "right",
-					className: e.points > 0 ? "font-mono text-success-fg" : "font-mono text-muted",
-					children: [e.points > 0 ? "+" : "", e.points.toLocaleString("en")]
-				}),
-				/* @__PURE__ */ I(S, {
-					align: "right",
-					className: "text-xs text-muted",
-					children: O(e.created_at)
-				})
-			] }, e.id)) })] })] })]
-		}),
-		/* @__PURE__ */ I(s, {
-			open: !!c,
-			onOpenChange: (e) => !e && l(null),
-			title: "Cancel this order?",
-			description: c ? `You get your ${c.points.toLocaleString("en")} points back.` : void 0,
-			danger: !0,
-			confirmLabel: "Cancel order",
-			cancelLabel: "Keep it",
-			onConfirm: () => E.post(`${K}/orders/${c.id}/cancel`, {}).then(() => {
-				k.success("Cancelled. Your points are back."), e.invalidateQueries({ queryKey: ["store"] });
-			}, (e) => k.error(e.message))
-		})
-	] });
-}
-//#endregion
-//#region src/orders.tsx
-function ve() {
-	let [e, n] = P("pending"), [a, o] = P(null), { data: s, isLoading: c } = j({
-		queryKey: [
-			"store",
-			"orders",
-			e
-		],
-		queryFn: () => E.get(`${K}/orders?status=${e}`),
-		refetchInterval: 6e4
-	});
-	return /* @__PURE__ */ L(F, { children: [
-		/* @__PURE__ */ L(N, {
-			to: "/p/store",
-			className: "mb-4 inline-flex items-center gap-1.5 text-sm text-muted hover:text-text",
-			children: [/* @__PURE__ */ I(W, {}), " Store"]
-		}),
-		/* @__PURE__ */ I(p, {
-			eyebrow: "Corp Store",
-			title: "Orders",
-			icon: /* @__PURE__ */ I(V, {}),
-			description: "Hand each order over in game (contract or hangar), then mark it done. The member gets a notification."
-		}),
-		/* @__PURE__ */ L(i, { children: [/* @__PURE__ */ I(x, {
-			value: e,
-			onValueChange: (e) => n(e),
-			listClassName: "px-card",
-			items: [
-				{
-					value: "pending",
-					label: "Waiting",
-					count: s?.counts.pending
-				},
-				{
-					value: "fulfilled",
-					label: "Handed over",
-					count: s?.counts.fulfilled
-				},
-				{
-					value: "cancelled",
-					label: "Cancelled",
-					count: s?.counts.cancelled
-				}
-			]
-		}), c || !s ? /* @__PURE__ */ I("div", {
-			className: "p-card",
-			children: /* @__PURE__ */ I(h, { className: "h-40" })
-		}) : s.items.length === 0 ? /* @__PURE__ */ I(u, {
-			icon: /* @__PURE__ */ I(V, {}),
-			title: e === "pending" ? "Nothing waiting" : "Nothing here",
-			description: e === "pending" ? "New orders show up here, and you get a notification." : void 0
-		}) : /* @__PURE__ */ L(b, { children: [/* @__PURE__ */ I(y, { children: /* @__PURE__ */ L("tr", { children: [
-			/* @__PURE__ */ I(w, { children: "Member" }),
-			/* @__PURE__ */ I(w, { children: "Order" }),
-			/* @__PURE__ */ I(w, {
-				align: "right",
-				children: "Points"
-			}),
-			/* @__PURE__ */ I(w, { children: e === "pending" ? "Ordered" : "Status" }),
-			e === "pending" && /* @__PURE__ */ I(w, {
-				align: "right",
-				children: " "
-			})
-		] }) }), /* @__PURE__ */ I("tbody", { children: s.items.map((n) => /* @__PURE__ */ L(T, { children: [
-			/* @__PURE__ */ I(S, { children: /* @__PURE__ */ L("div", {
-				className: "flex items-center gap-2",
-				children: [/* @__PURE__ */ I(t, {
-					src: n.user.portrait,
-					name: n.user.name,
-					size: "sm"
-				}), /* @__PURE__ */ I("span", {
-					className: "font-medium",
-					children: n.user.name
-				})]
-			}) }),
-			/* @__PURE__ */ L(S, { children: [/* @__PURE__ */ L("div", {
-				className: "flex items-center gap-2",
-				children: [/* @__PURE__ */ I(X, {
-					icon: n.item.icon,
-					name: n.item.name,
-					className: "size-7"
-				}), /* @__PURE__ */ L("span", { children: [
-					n.quantity,
-					" × ",
-					n.item.name
-				] })]
-			}), n.note && /* @__PURE__ */ L("div", {
-				className: "mt-1 text-xs italic text-muted",
-				children: [
-					"“",
-					n.note,
-					"”"
-				]
-			})] }),
-			/* @__PURE__ */ I(S, {
-				align: "right",
-				children: /* @__PURE__ */ I(J, {
-					value: n.points,
-					className: "text-xs"
-				})
-			}),
-			/* @__PURE__ */ I(S, {
-				className: "text-xs text-muted",
-				children: e === "pending" ? O(n.created_at) : /* @__PURE__ */ L("span", {
-					className: "inline-flex items-center gap-2",
-					children: [
-						/* @__PURE__ */ I(Y, { status: n.status }),
-						" ",
-						n.handled_by,
-						" ",
-						n.handled_at && O(n.handled_at)
-					]
-				})
-			}),
-			e === "pending" && /* @__PURE__ */ I(S, {
-				align: "right",
-				children: /* @__PURE__ */ L("div", {
-					className: "flex justify-end gap-1.5",
-					children: [/* @__PURE__ */ L(r, {
-						size: "sm",
-						variant: "success",
-						onClick: () => o({
-							order: n,
-							cancel: !1
-						}),
-						children: [/* @__PURE__ */ I(ie, {}), " Handed over"]
-					}), /* @__PURE__ */ I(r, {
-						size: "sm",
-						variant: "ghost",
-						onClick: () => o({
-							order: n,
-							cancel: !0
-						}),
-						"aria-label": "Cancel order",
-						children: /* @__PURE__ */ I(U, {})
-					})]
-				})
-			})
-		] }, n.id)) })] })] }),
-		a && /* @__PURE__ */ I(ye, {
-			order: a.order,
-			cancel: a.cancel,
-			onClose: () => o(null)
-		})
-	] });
-}
-function ye({ order: e, cancel: t, onClose: n }) {
+function at({ order: e, cancel: t, onClose: n }) {
 	let i = M(), [a, o] = P(""), s = A({
 		mutationFn: () => E.post(`${K}/orders/${e.id}/${t ? "cancel" : "fulfil"}`, { note: a }),
 		onSuccess: () => {
@@ -1024,93 +721,14 @@ function ye({ order: e, cancel: t, onClose: n }) {
 		})
 	});
 }
-//#endregion
-//#region src/store.tsx
-var be = ["store", "me"];
-function xe() {
-	let { data: e, isLoading: t } = j({
-		queryKey: be,
-		queryFn: () => E.get(`${K}/me`)
-	}), [a, o] = P(null);
-	return t || !e ? /* @__PURE__ */ I(h, { className: "h-64" }) : /* @__PURE__ */ L(F, { children: [
-		/* @__PURE__ */ I(p, {
-			eyebrow: "Corp Store",
-			title: "Corp Store",
-			icon: /* @__PURE__ */ I(z, {}),
-			description: "Earn points by recruiting, flying in fleets, mentoring and building for the corp, then spend them here. An officer hands over what you buy.",
-			actions: /* @__PURE__ */ L("div", {
-				className: "flex flex-wrap gap-2",
-				children: [e.can_fulfil && /* @__PURE__ */ I(N, {
-					to: "/p/store/orders",
-					children: /* @__PURE__ */ L(r, {
-						variant: "ghost",
-						children: [
-							/* @__PURE__ */ I(V, {}),
-							" Orders ",
-							e.pending ? /* @__PURE__ */ I(n, {
-								tone: "info",
-								children: e.pending
-							}) : null
-						]
-					})
-				}), e.can_manage && /* @__PURE__ */ I(N, {
-					to: "/p/store/manage",
-					children: /* @__PURE__ */ L(r, {
-						variant: "ghost",
-						children: [/* @__PURE__ */ I(H, {}), " Manage"]
-					})
-				})]
-			})
-		}),
-		/* @__PURE__ */ L("div", {
-			className: "grid gap-6 xl:grid-cols-[1fr_340px]",
-			children: [/* @__PURE__ */ L("div", {
-				className: "space-y-6",
-				children: [/* @__PURE__ */ L("div", {
-					className: "grid gap-4 sm:grid-cols-2",
-					children: [/* @__PURE__ */ I(_, {
-						label: "Your points",
-						value: q(e.balance),
-						mono: !0,
-						icon: /* @__PURE__ */ I(z, {}),
-						hint: /* @__PURE__ */ I(N, {
-							to: "/p/store/me",
-							className: "hover:underline",
-							children: "History and orders"
-						})
-					}), /* @__PURE__ */ I(_, {
-						label: "For sale",
-						value: e.items.length,
-						icon: /* @__PURE__ */ I(V, {}),
-						hint: e.items.length === 1 ? "item" : "items"
-					})]
-				}), e.items.length === 0 ? /* @__PURE__ */ I(i, { children: /* @__PURE__ */ I(u, {
-					icon: /* @__PURE__ */ I(V, {}),
-					title: "Nothing for sale yet",
-					description: "Officers add items here. Keep earning points in the meantime."
-				}) }) : /* @__PURE__ */ I("div", {
-					className: "grid gap-4 md:grid-cols-2",
-					children: e.items.map((t) => /* @__PURE__ */ I(Ce, {
-						item: t,
-						balance: e.balance,
-						onBuy: () => o(t)
-					}, t.id))
-				})]
-			}), /* @__PURE__ */ I(Te, { board: e.leaderboard })]
-		}),
-		a && /* @__PURE__ */ I(we, {
-			item: a,
-			balance: e.balance,
-			onClose: () => o(null)
-		})
-	] });
-}
-function Se(e) {
+// src/store.tsx
+var ot = ["store", "me"];
+function $(e) {
 	let t = e.per_member_limit == null ? null : e.per_member_limit - (e.bought ?? 0);
 	return e.stock == null ? t : t == null ? e.stock : Math.min(e.stock, t);
 }
-function Ce({ item: e, balance: t, onBuy: n }) {
-	let o = Se(e), s = e.stock === 0, c = !s && o === 0;
+function st({ item: e, balance: t, onBuy: n }) {
+	let o = $(e), s = e.stock === 0, c = !s && o === 0;
 	return /* @__PURE__ */ I(i, {
 		className: "flex flex-col",
 		children: /* @__PURE__ */ L(a, {
@@ -1154,8 +772,8 @@ function Ce({ item: e, balance: t, onBuy: n }) {
 		})
 	});
 }
-function we({ item: e, balance: t, onClose: n }) {
-	let i = M(), [a, o] = P(1), s = Math.max(1, Math.min(Se(e) ?? 1e3, Math.floor(t / e.price) || 1)), l = e.price * a, u = A({
+function ct({ item: e, balance: t, onClose: n }) {
+	let i = M(), [a, o] = P(1), s = Math.max(1, Math.min($(e) ?? 1e3, Math.floor(t / e.price) || 1)), l = e.price * a, u = A({
 		mutationFn: () => E.post(`${K}/orders`, {
 			item_id: e.id,
 			quantity: a,
@@ -1211,7 +829,7 @@ function we({ item: e, balance: t, onClose: n }) {
 		})
 	});
 }
-function Te({ board: e }) {
+function lt({ board: e }) {
 	let [n, r] = P("month"), s = e[n];
 	return /* @__PURE__ */ L(i, {
 		className: "self-start",
@@ -1267,65 +885,457 @@ function Te({ board: e }) {
 		})]
 	});
 }
-//#endregion
-//#region src/index.tsx
-function Ee() {
-	let { data: e, isLoading: t } = j({
-		queryKey: ["store", "balance"],
-		queryFn: () => E.get(`${K}/balance`),
-		refetchInterval: 3e5
-	});
-	return t || !e ? /* @__PURE__ */ I(h, { className: "h-16" }) : /* @__PURE__ */ L(N, {
-		to: "/p/store",
-		className: "block",
-		children: [
-			/* @__PURE__ */ I("div", {
-				className: "text-xs text-muted",
-				children: "Your store points"
-			}),
-			/* @__PURE__ */ I("div", {
-				className: "mt-1 text-3xl font-semibold",
-				children: /* @__PURE__ */ I(J, { value: e.balance })
-			}),
-			/* @__PURE__ */ L("div", {
-				className: "text-xs text-subtle",
-				children: [
-					"+",
-					e.month.toLocaleString("en"),
-					" in the last 30 days"
-				]
-			})
-		]
-	});
-}
-var De = te({
+var ut = te({
 	routes: [
 		{
 			path: "",
-			Component: xe
+			Component: function() {
+				let { data: e, isLoading: t } = j({
+					queryKey: ot,
+					queryFn: () => E.get(`${K}/me`)
+				}), [a, o] = P(null);
+				return t || !e ? /* @__PURE__ */ I(h, { className: "h-64" }) : /* @__PURE__ */ L(F, { children: [
+					/* @__PURE__ */ I(p, {
+						eyebrow: "Corp Store",
+						title: "Corp Store",
+						icon: /* @__PURE__ */ I(z, {}),
+						description: "Earn points by recruiting, flying in fleets, mentoring and building for the corp, then spend them here. An officer hands over what you buy.",
+						actions: /* @__PURE__ */ L("div", {
+							className: "flex flex-wrap gap-2",
+							children: [e.can_fulfil && /* @__PURE__ */ I(N, {
+								to: "/p/store/orders",
+								children: /* @__PURE__ */ L(r, {
+									variant: "ghost",
+									children: [
+										/* @__PURE__ */ I(V, {}),
+										" Orders ",
+										e.pending ? /* @__PURE__ */ I(n, {
+											tone: "info",
+											children: e.pending
+										}) : null
+									]
+								})
+							}), e.can_manage && /* @__PURE__ */ I(N, {
+								to: "/p/store/manage",
+								children: /* @__PURE__ */ L(r, {
+									variant: "ghost",
+									children: [/* @__PURE__ */ I(H, {}), " Manage"]
+								})
+							})]
+						})
+					}),
+					/* @__PURE__ */ L("div", {
+						className: "grid gap-6 xl:grid-cols-[1fr_340px]",
+						children: [/* @__PURE__ */ L("div", {
+							className: "space-y-6",
+							children: [/* @__PURE__ */ L("div", {
+								className: "grid gap-4 sm:grid-cols-2",
+								children: [/* @__PURE__ */ I(_, {
+									label: "Your points",
+									value: q(e.balance),
+									mono: !0,
+									icon: /* @__PURE__ */ I(z, {}),
+									hint: /* @__PURE__ */ I(N, {
+										to: "/p/store/me",
+										className: "hover:underline",
+										children: "History and orders"
+									})
+								}), /* @__PURE__ */ I(_, {
+									label: "For sale",
+									value: e.items.length,
+									icon: /* @__PURE__ */ I(V, {}),
+									hint: e.items.length === 1 ? "item" : "items"
+								})]
+							}), e.items.length === 0 ? /* @__PURE__ */ I(i, { children: /* @__PURE__ */ I(u, {
+								icon: /* @__PURE__ */ I(V, {}),
+								title: "Nothing for sale yet",
+								description: "Officers add items here. Keep earning points in the meantime."
+							}) }) : /* @__PURE__ */ I("div", {
+								className: "grid gap-4 md:grid-cols-2",
+								children: e.items.map((t) => /* @__PURE__ */ I(st, {
+									item: t,
+									balance: e.balance,
+									onBuy: () => o(t)
+								}, t.id))
+							})]
+						}), /* @__PURE__ */ I(lt, { board: e.leaderboard })]
+					}),
+					a && /* @__PURE__ */ I(ct, {
+						item: a,
+						balance: e.balance,
+						onClose: () => o(null)
+					})
+				] });
+			}
 		},
 		{
 			path: "me",
-			Component: _e
+			Component: 
+			// src/mine.tsx
+			function() {
+				let e = M(), { data: t, isLoading: a } = j({
+					queryKey: ["store", "history"],
+					queryFn: () => E.get(`${K}/me/history`)
+				}), [c, l] = P(null);
+				return /* @__PURE__ */ L(F, { children: [
+					/* @__PURE__ */ L(N, {
+						to: "/p/store",
+						className: "mb-4 inline-flex items-center gap-1.5 text-sm text-muted hover:text-text",
+						children: [/* @__PURE__ */ I(W, {}), " Store"]
+					}),
+					/* @__PURE__ */ I(p, {
+						eyebrow: "Corp Store",
+						title: "My points",
+						icon: /* @__PURE__ */ I(B, {}),
+						description: "What you earned, what you spent, and your orders.",
+						actions: t ? /* @__PURE__ */ I("span", {
+							className: "text-2xl font-semibold",
+							children: /* @__PURE__ */ I(J, { value: t.balance })
+						}) : void 0
+					}),
+					a || !t ? /* @__PURE__ */ I(h, { className: "h-64" }) : /* @__PURE__ */ L("div", {
+						className: "space-y-6",
+						children: [/* @__PURE__ */ L(i, { children: [/* @__PURE__ */ I(o, { title: "Orders" }), t.orders.length === 0 ? /* @__PURE__ */ I(u, {
+							icon: /* @__PURE__ */ I(V, {}),
+							title: "No orders yet",
+							description: /* @__PURE__ */ L(F, { children: [
+								"Spend your points in the ",
+								/* @__PURE__ */ I(N, {
+									to: "/p/store",
+									className: "underline",
+									children: "store"
+								}),
+								"."
+							] })
+						}) : /* @__PURE__ */ I("ul", {
+							className: "divide-y divide-border",
+							children: t.orders.map((e) => /* @__PURE__ */ L("li", {
+								className: "flex flex-wrap items-center gap-3 px-card py-3 text-sm",
+								children: [
+									/* @__PURE__ */ I(X, {
+										icon: e.item.icon,
+										name: e.item.name,
+										className: "size-8"
+									}),
+									/* @__PURE__ */ L("div", {
+										className: "min-w-0 flex-1",
+										children: [
+											/* @__PURE__ */ L("div", {
+												className: "font-medium",
+												children: [
+													e.quantity,
+													" × ",
+													e.item.name
+												]
+											}),
+											/* @__PURE__ */ L("div", {
+												className: "text-xs text-muted",
+												children: [
+													"Ordered ",
+													ee(e.created_at),
+													e.handled_by && e.handled_at && ` · ${e.status === "fulfilled" ? "handed over" : "cancelled"} by ${e.handled_by} ${O(e.handled_at)}`
+												]
+											}),
+											e.note && /* @__PURE__ */ L("p", {
+												className: "mt-1 whitespace-pre-line text-xs italic text-muted",
+												children: [
+													"“",
+													e.note,
+													"”"
+												]
+											})
+										]
+									}),
+									/* @__PURE__ */ I(J, {
+										value: e.points,
+										className: "text-xs"
+									}),
+									/* @__PURE__ */ I(Y, { status: e.status }),
+									e.status === "pending" && /* @__PURE__ */ I(r, {
+										size: "sm",
+										variant: "ghost",
+										className: "text-danger-fg",
+										onClick: () => l(e),
+										children: "Cancel"
+									})
+								]
+							}, e.id))
+						})] }), /* @__PURE__ */ L(i, { children: [/* @__PURE__ */ I(o, {
+							title: "Points",
+							description: "Newest first."
+						}), t.entries.length === 0 ? /* @__PURE__ */ I(u, {
+							icon: /* @__PURE__ */ I(B, {}),
+							title: "No points yet",
+							description: "Refer a recruit, fly in fleets, mentor a new member or deliver to an industry project."
+						}) : /* @__PURE__ */ L(b, { children: [/* @__PURE__ */ I(y, { children: /* @__PURE__ */ L("tr", { children: [
+							/* @__PURE__ */ I(w, { children: "What for" }),
+							/* @__PURE__ */ I(w, { children: "From" }),
+							/* @__PURE__ */ I(w, {
+								align: "right",
+								children: "Points"
+							}),
+							/* @__PURE__ */ I(w, {
+								align: "right",
+								children: "When"
+							})
+						] }) }), /* @__PURE__ */ I("tbody", { children: t.entries.map((e) => /* @__PURE__ */ L(T, { children: [
+							/* @__PURE__ */ L(S, { children: [e.reason, e.by && e.source === "manual" && /* @__PURE__ */ L("span", {
+								className: "text-xs text-subtle",
+								children: [" · ", e.by]
+							})] }),
+							/* @__PURE__ */ I(S, { children: /* @__PURE__ */ I(n, {
+								tone: "neutral",
+								children: ce[e.source]
+							}) }),
+							/* @__PURE__ */ L(S, {
+								align: "right",
+								className: e.points > 0 ? "font-mono text-success-fg" : "font-mono text-muted",
+								children: [e.points > 0 ? "+" : "", e.points.toLocaleString("en")]
+							}),
+							/* @__PURE__ */ I(S, {
+								align: "right",
+								className: "text-xs text-muted",
+								children: O(e.created_at)
+							})
+						] }, e.id)) })] })] })]
+					}),
+					/* @__PURE__ */ I(s, {
+						open: !!c,
+						onOpenChange: (e) => !e && l(null),
+						title: "Cancel this order?",
+						description: c ? `You get your ${c.points.toLocaleString("en")} points back.` : void 0,
+						danger: !0,
+						confirmLabel: "Cancel order",
+						cancelLabel: "Keep it",
+						onConfirm: () => E.post(`${K}/orders/${c.id}/cancel`, {}).then(() => {
+							k.success("Cancelled. Your points are back."), e.invalidateQueries({ queryKey: ["store"] });
+						}, (e) => k.error(e.message))
+					})
+				] });
+			}
 		},
 		{
 			path: "orders",
-			Component: ve
+			Component: 
+			// src/orders.tsx
+			function() {
+				let [e, n] = P("pending"), [a, o] = P(null), { data: s, isLoading: c } = j({
+					queryKey: [
+						"store",
+						"orders",
+						e
+					],
+					queryFn: () => E.get(`${K}/orders?status=${e}`),
+					refetchInterval: 6e4
+				});
+				return /* @__PURE__ */ L(F, { children: [
+					/* @__PURE__ */ L(N, {
+						to: "/p/store",
+						className: "mb-4 inline-flex items-center gap-1.5 text-sm text-muted hover:text-text",
+						children: [/* @__PURE__ */ I(W, {}), " Store"]
+					}),
+					/* @__PURE__ */ I(p, {
+						eyebrow: "Corp Store",
+						title: "Orders",
+						icon: /* @__PURE__ */ I(V, {}),
+						description: "Hand each order over in game (contract or hangar), then mark it done. The member gets a notification."
+					}),
+					/* @__PURE__ */ L(i, { children: [/* @__PURE__ */ I(x, {
+						value: e,
+						onValueChange: (e) => n(e),
+						listClassName: "px-card",
+						items: [
+							{
+								value: "pending",
+								label: "Waiting",
+								count: s?.counts.pending
+							},
+							{
+								value: "fulfilled",
+								label: "Handed over",
+								count: s?.counts.fulfilled
+							},
+							{
+								value: "cancelled",
+								label: "Cancelled",
+								count: s?.counts.cancelled
+							}
+						]
+					}), c || !s ? /* @__PURE__ */ I("div", {
+						className: "p-card",
+						children: /* @__PURE__ */ I(h, { className: "h-40" })
+					}) : s.items.length === 0 ? /* @__PURE__ */ I(u, {
+						icon: /* @__PURE__ */ I(V, {}),
+						title: e === "pending" ? "Nothing waiting" : "Nothing here",
+						description: e === "pending" ? "New orders show up here, and you get a notification." : void 0
+					}) : /* @__PURE__ */ L(b, { children: [/* @__PURE__ */ I(y, { children: /* @__PURE__ */ L("tr", { children: [
+						/* @__PURE__ */ I(w, { children: "Member" }),
+						/* @__PURE__ */ I(w, { children: "Order" }),
+						/* @__PURE__ */ I(w, {
+							align: "right",
+							children: "Points"
+						}),
+						/* @__PURE__ */ I(w, { children: e === "pending" ? "Ordered" : "Status" }),
+						e === "pending" && /* @__PURE__ */ I(w, {
+							align: "right",
+							children: " "
+						})
+					] }) }), /* @__PURE__ */ I("tbody", { children: s.items.map((n) => /* @__PURE__ */ L(T, { children: [
+						/* @__PURE__ */ I(S, { children: /* @__PURE__ */ L("div", {
+							className: "flex items-center gap-2",
+							children: [/* @__PURE__ */ I(t, {
+								src: n.user.portrait,
+								name: n.user.name,
+								size: "sm"
+							}), /* @__PURE__ */ I("span", {
+								className: "font-medium",
+								children: n.user.name
+							})]
+						}) }),
+						/* @__PURE__ */ L(S, { children: [/* @__PURE__ */ L("div", {
+							className: "flex items-center gap-2",
+							children: [/* @__PURE__ */ I(X, {
+								icon: n.item.icon,
+								name: n.item.name,
+								className: "size-7"
+							}), /* @__PURE__ */ L("span", { children: [
+								n.quantity,
+								" × ",
+								n.item.name
+							] })]
+						}), n.note && /* @__PURE__ */ L("div", {
+							className: "mt-1 text-xs italic text-muted",
+							children: [
+								"“",
+								n.note,
+								"”"
+							]
+						})] }),
+						/* @__PURE__ */ I(S, {
+							align: "right",
+							children: /* @__PURE__ */ I(J, {
+								value: n.points,
+								className: "text-xs"
+							})
+						}),
+						/* @__PURE__ */ I(S, {
+							className: "text-xs text-muted",
+							children: e === "pending" ? O(n.created_at) : /* @__PURE__ */ L("span", {
+								className: "inline-flex items-center gap-2",
+								children: [
+									/* @__PURE__ */ I(Y, { status: n.status }),
+									" ",
+									n.handled_by,
+									" ",
+									n.handled_at && O(n.handled_at)
+								]
+							})
+						}),
+						e === "pending" && /* @__PURE__ */ I(S, {
+							align: "right",
+							children: /* @__PURE__ */ L("div", {
+								className: "flex justify-end gap-1.5",
+								children: [/* @__PURE__ */ L(r, {
+									size: "sm",
+									variant: "success",
+									onClick: () => o({
+										order: n,
+										cancel: !1
+									}),
+									children: [/* @__PURE__ */ I(ie, {}), " Handed over"]
+								}), /* @__PURE__ */ I(r, {
+									size: "sm",
+									variant: "ghost",
+									onClick: () => o({
+										order: n,
+										cancel: !0
+									}),
+									"aria-label": "Cancel order",
+									children: /* @__PURE__ */ I(U, {})
+								})]
+							})
+						})
+					] }, n.id)) })] })] }),
+					a && /* @__PURE__ */ I(at, {
+						order: a.order,
+						cancel: a.cancel,
+						onClose: () => o(null)
+					})
+				] });
+			}
 		},
 		{
 			path: "manage",
-			Component: le
+			Component: function() {
+				let { data: e, isLoading: t } = j({
+					queryKey: Q,
+					queryFn: () => E.get(`${K}/manage`)
+				});
+				return /* @__PURE__ */ L(F, { children: [
+					/* @__PURE__ */ L(N, {
+						to: "/p/store",
+						className: "mb-4 inline-flex items-center gap-1.5 text-sm text-muted hover:text-text",
+						children: [/* @__PURE__ */ I(W, {}), " Store"]
+					}),
+					/* @__PURE__ */ I(p, {
+						eyebrow: "Corp Store",
+						title: "Manage the store",
+						icon: /* @__PURE__ */ I(H, {}),
+						description: "What's for sale, how members earn points, and points given by hand."
+					}),
+					t || !e ? /* @__PURE__ */ I(h, { className: "h-64" }) : /* @__PURE__ */ L("div", {
+						className: "grid gap-6 xl:grid-cols-[1fr_420px]",
+						children: [/* @__PURE__ */ I(ue, { items: e.items }), /* @__PURE__ */ L("div", {
+							className: "space-y-6",
+							children: [
+								/* @__PURE__ */ I(rt, { settings: e.settings }),
+								/* @__PURE__ */ I(it, { awards: e.awards }),
+								/* @__PURE__ */ I(l, { plugin: "store" })
+							]
+						})]
+					})
+				] });
+			}
 		}
 	],
 	widgets: [{
 		id: "balance",
 		title: "Corp Store",
-		Component: Ee,
+		Component: 
+		// src/index.tsx
+		function() {
+			let { data: e, isLoading: t } = j({
+				queryKey: ["store", "balance"],
+				queryFn: () => E.get(`${K}/balance`),
+				refetchInterval: 3e5
+			});
+			return t || !e ? /* @__PURE__ */ I(h, { className: "h-16" }) : /* @__PURE__ */ L(N, {
+				to: "/p/store",
+				className: "block",
+				children: [
+					/* @__PURE__ */ I("div", {
+						className: "text-xs text-muted",
+						children: "Your store points"
+					}),
+					/* @__PURE__ */ I("div", {
+						className: "mt-1 text-3xl font-semibold",
+						children: /* @__PURE__ */ I(J, { value: e.balance })
+					}),
+					/* @__PURE__ */ L("div", {
+						className: "text-xs text-subtle",
+						children: [
+							"+",
+							e.month.toLocaleString("en"),
+							" in the last 30 days"
+						]
+					})
+				]
+			});
+		},
 		size: "sm",
 		order: 40
 	}]
 });
-//#endregion
-export { De as default };
+export { ut as default };
 
-export const classes = ["!data","!n","!o","!soldOut","@conduit/sdk","@tanstack/react-query","a","absolute","act","actions","active","add","afterwards","align","all_time","alt","an","and","anything","are","aren","aria-expanded","aria-label","aria-selected","as","audit","autoComplete","automatic","awards","back","balance","be","below","bg-hover","bg-surface-2","bg-surface-2/60","bg-surface-raised","block","blur","board","boolean","border","border-border","border-border-strong","border-t","bought","building","but","button","buy","by","byLimit","can","can_fulfil","can_manage","cancel","cancelLabel","cancelled","changed","character","characters","checked","children","className","click","close","combobox","comes","confirmLabel","const","cost","count","counts","created_at","currentColor","cx","cy","danger","data","days","default","deliver","delivered","description","disabled","divide-border","divide-y","don","dq","draft","each","earn","earned","earning","else","empty","en","enabled","entries","every","expected_price","export","extends","eyebrow","face","false","few","fill","fitted","fleet","fleet_points","fleets","flex","flex-1","flex-col","flex-wrap","fly","flying","font-medium","font-mono","font-normal","font-semibold","footer","for","form","from","fulfil","fulfilled","function","game","gap-1","gap-1.5","gap-2","gap-3","gap-4","gap-6","get","gets","ghost","give","given","giving","go","graduated","grid","grid-cols-[1fr_96px]","h-16","h-40","h-64","hand","handed","handled_at","handled_by","hands","has","have","here","hidden","hide","hint","history","hits","hover:text-text","hover:underline","how","however","i","icon","icons","id","if","import","in","industry","info","inline","inline-flex","input","inset-x-0","installed","interface","is","isLoading","it","italic","item","item_id","items","items-center","items-start","its","justify-between","justify-end","key","label","last","lazy","leaderboard","left","length","lg","limit","list","listClassName","listbox","ll","loading","m12","m16.71","m3.3","m6","m7.5","manage","manual","many","mark","max","max-h-56","max-w-full","maxLength","may","mb-4","md:grid-cols-2","me","meanwhile","member","members","mentee","mentor","mentor_points","mentoring","mentors","min","min-w-0","ml-auto","mono","month","more","most","mt-1","mt-auto","mutationFn","n","name","named","needs","neutral","new","next","no","nobody","none","not","note","null","number","of","off","officer","officers","on","onBlur","onBuy","onChange","onCheckedChange","onClick","onClose","onConfirm","onError","onFocus","onKeyDown","onMouseDown","onMouseEnter","onOpenChange","onSuccess","onValueChange","once","one","op","open","option","optional","options","or","order","ordered","orders","out","over","overflow-y-auto","own","p-0.5","p-1","p-card","part","past","patch","path","pending","per","per_member_limit","pick","pl-1","place-items-center","placed","placeholder","plugin","points","pops","portrait","post","pr-1.5","price","primary","project","projects","projects_enabled","pt-1","pt-3","pt-4","put","px-2","px-card","py-1","py-1.5","py-2.5","py-3","qc","qty","quantity","queryFn","queryKey","reached","reachedLimit","react","react-router","reason","recruit","referral","referral_points","refetchInterval","refund","relative","required","rest","return","right","role","round","routes","rows","s","sale","save","saved","sees","self-start","set","setActing","setActive","setAmount","setBuying","setCancelling","setD","setDeleting","setDq","setEditing","setMember","setNote","setOpen","setQ","setQty","setQueryData","setReason","setS","setStatus","setWhen","sets","settings","shadow-e3","show","shrink-0","side","site","size","size-1/2","size-10","size-12","size-3.5","size-4","size-6","size-7","size-8","size-9","sm","sm:col-span-2","sm:grid-cols-2","so","soldOut","solidDanger","source","sources","space-y-1.5","space-y-4","space-y-6","spend","src","state","status","stay","stock","stock_was","store","string","stroke","strokeLinecap","strokeLinejoin","strokeWidth","style","subtitle","success","switched","switches","t","tabular-nums","take","taken","takes","taking","text-2xl","text-3xl","text-[13px]","text-accent-ink","text-danger-fg","text-left","text-muted","text-right","text-sm","text-subtle","text-success-fg","text-xs","that","the","their","them","then","they","this","time","title","to","today","told","tone","top-full","true","truncate","type","type_id","type_name","undefined","underline","undone","unlimited","until","up","url","useQuery","useQueryClient","useState","used","user","user_id","value","variant","viewBox","viewer","void","w-28","w-32","w-5","w-full","waiting","warning","was","went","what","when","while","whitespace-pre-line","who","whole","widgets","will","with","would","xl:grid-cols-[1fr_340px]","xl:grid-cols-[1fr_420px]","xs","yet","you","your","z-10"];
+export const classes = ["!data","!n","!o","!soldOut","@conduit/sdk","@tanstack/react-query","a","absolute","act","actions","active","add","afterwards","align","all_time","alt","an","and","anything","are","aren","aria-expanded","aria-label","aria-selected","as","audit","autoComplete","automatic","awards","back","balance","be","below","bg-hover","bg-surface-2","bg-surface-2/60","bg-surface-raised","block","blur","board","boolean","border","border-border","border-border-strong","border-t","bought","building","but","button","buy","by","byLimit","calendar","can","can_fulfil","can_manage","cancel","cancelLabel","cancelled","changed","character","characters","checked","children","className","click","close","combobox","comes","confirmLabel","confirmed","const","cost","count","counts","created_at","currentColor","cx","cy","danger","data","days","default","deliver","delivered","description","disabled","divide-border","divide-y","don","dq","draft","each","earn","earned","earning","else","empty","en","enabled","entries","every","expected_price","export","extends","eyebrow","face","false","few","fill","fitted","fleet","fleet_points","fleets","flex","flex-1","flex-col","flex-wrap","fly","flying","font-medium","font-mono","font-normal","font-semibold","footer","for","form","from","fulfil","fulfilled","function","game","gap-1","gap-1.5","gap-2","gap-3","gap-4","gap-6","get","gets","ghost","give","given","giving","go","graduated","grid","grid-cols-[1fr_96px]","h-16","h-40","h-64","hand","handed","handled_at","handled_by","hands","has","have","held","here","hidden","hide","hint","history","hits","hover:text-text","hover:underline","how","however","i","icon","icons","id","if","import","in","industry","info","inline","inline-flex","input","inset-x-0","installed","interface","is","isLoading","it","italic","item","item_id","items","items-center","items-start","its","justify-between","justify-end","key","label","last","lazy","leaderboard","left","length","lg","limit","list","listClassName","listbox","ll","loading","m12","m16.71","m3.3","m6","m7.5","manage","manual","many","mark","max","max-h-56","max-w-full","maxLength","may","mb-4","md:grid-cols-2","me","meanwhile","member","members","mentee","mentor","mentor_points","mentoring","mentors","min","min-w-0","ml-auto","mono","month","more","most","mt-1","mt-auto","mutationFn","n","name","named","needs","neutral","new","next","no","nobody","none","not","note","null","number","of","off","officer","officers","on","onBlur","onBuy","onChange","onCheckedChange","onClick","onClose","onConfirm","onError","onFocus","onKeyDown","onMouseDown","onMouseEnter","onOpenChange","onSuccess","onValueChange","once","one","op","open","option","optional","options","or","order","ordered","orders","out","over","overflow-y-auto","own","p-0.5","p-1","p-card","part","past","patch","path","pending","per","per_member_limit","pick","pl-1","place-items-center","placed","placeholder","plugin","points","pops","portrait","post","pr-1.5","price","primary","project","projects","projects_enabled","projects_monthly_cap","pt-1","pt-3","pt-4","put","px-2","px-card","py-1","py-1.5","py-2.5","py-3","qc","qty","quantity","queryFn","queryKey","reached","reachedLimit","react","react-router","reason","recruit","referral","referral_points","refetchInterval","refund","relative","required","rest","return","right","role","round","routes","rows","s","sale","save","saved","sees","self-start","set","setActing","setActive","setAmount","setBuying","setCancelling","setD","setDeleting","setDq","setEditing","setMember","setNote","setOpen","setQ","setQty","setQueryData","setReason","setS","setStatus","setWhen","sets","settings","shadow-e3","show","shrink-0","side","site","size","size-1/2","size-10","size-12","size-3.5","size-4","size-6","size-7","size-8","size-9","sm","sm:col-span-2","sm:grid-cols-2","so","soldOut","solidDanger","source","sources","space-y-1.5","space-y-4","space-y-6","spend","src","state","status","stay","stock","stock_was","store","string","stroke","strokeLinecap","strokeLinejoin","strokeWidth","style","subtitle","success","switched","switches","t","tabular-nums","take","taken","takes","taking","text-2xl","text-3xl","text-[13px]","text-accent-ink","text-danger-fg","text-left","text-muted","text-right","text-sm","text-subtle","text-success-fg","text-xs","that","the","their","them","then","they","this","time","title","to","today","told","tone","top-full","true","truncate","type","type_id","type_name","undefined","underline","undone","unlimited","until","up","url","useQuery","useQueryClient","useState","used","user","user_id","value","variant","viewBox","viewer","void","w-28","w-32","w-5","w-full","waiting","warning","was","went","what","when","while","whitespace-pre-line","who","whole","widgets","will","with","would","xl:grid-cols-[1fr_340px]","xl:grid-cols-[1fr_420px]","xs","yet","you","your","z-10"];

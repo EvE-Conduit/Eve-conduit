@@ -22,6 +22,8 @@ export interface Entity extends Ref {
 
 export interface UserRef extends Ref {
   portrait: string | null;
+  /** Main character's corporation: given instead of everything else while an invited person hasn't taken part. */
+  corporation?: string | null;
 }
 
 export interface Message {
@@ -87,6 +89,8 @@ export interface RequestInfo {
   // Vetters only
   user?: UserRef;
   invited?: boolean;
+  /** False while an invited person hasn't answered or written: no checks, requirements, characters or history yet. */
+  took_part?: boolean;
   tally?: Tally;
   my_vote?: Choice | null;
   opened_by?: string | null;

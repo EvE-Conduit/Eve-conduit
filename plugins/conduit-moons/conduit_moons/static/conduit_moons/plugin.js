@@ -3,7 +3,7 @@ import { useMutation as M, useQuery as N, useQueryClient as P } from "@tanstack/
 import { Fragment as F, useState as I } from "react";
 import { Link as L } from "react-router";
 import { Fragment as R, jsx as z, jsxs as B } from "react/jsx-runtime";
-//#region src/icons.tsx
+// src/icons.tsx
 function V({ children: e, className: t = "size-4" }) {
 	return /* @__PURE__ */ z("svg", {
 		viewBox: "0 0 24 24",
@@ -231,9 +231,9 @@ function Z() {
 				}),
 				!!F.removed_characters?.length && /* @__PURE__ */ B(e, {
 					tone: "warning",
-					title: "Characters that mined were taken off their accounts",
+					title: "Some characters that mined weren't on their current account all month",
 					children: [
-						"Their tax is on nobody's bill",
+						"The tax on what they mined while they weren't on their current owner's account is on nobody's bill",
 						F.closed ? "" : " when this month is closed",
 						". Settle it with whoever had them:",
 						/* @__PURE__ */ z("ul", {
@@ -245,10 +245,12 @@ function Z() {
 								}),
 								": mined ",
 								O(e.value),
-								"; ",
-								e.sold ? "sold and removed" : "removed",
-								" ",
-								E(e.removed_at),
+								e.removed_at ? /* @__PURE__ */ B(R, { children: [
+									"; ",
+									e.sold ? "sold and removed" : "removed",
+									" ",
+									E(e.removed_at)
+								] }) : null,
 								e.previous_owner ? /* @__PURE__ */ B(R, { children: [
 									" from ",
 									/* @__PURE__ */ z("span", {
@@ -256,6 +258,15 @@ function Z() {
 										children: e.previous_owner.name
 									}),
 									"'s account"
+								] }) : null,
+								e.added_at && e.owner ? /* @__PURE__ */ B(R, { children: [
+									"; added to ",
+									/* @__PURE__ */ z("span", {
+										className: "font-medium",
+										children: e.owner.name
+									}),
+									"'s account ",
+									E(e.added_at)
 								] }) : null
 							] }, e.character_id))
 						})
@@ -784,52 +795,12 @@ function $() {
 		]
 	})] });
 }
-function ce() {
-	return j("moons.view_ledger") ? /* @__PURE__ */ z(Z, {}) : /* @__PURE__ */ z($, {});
-}
-function le() {
-	let { data: e, isLoading: t } = Q("");
-	if (t) return /* @__PURE__ */ z(h, { className: "h-16" });
-	if (!e) return null;
-	let r = e.ledger.members[0];
-	return /* @__PURE__ */ z(L, {
-		to: "/p/moons/me",
-		className: "block",
-		children: /* @__PURE__ */ B("div", {
-			className: "flex items-end justify-between gap-6",
-			children: [/* @__PURE__ */ B("div", { children: [
-				/* @__PURE__ */ B("div", {
-					className: "text-xs text-muted",
-					children: ["Mined in ", e.ledger.label]
-				}),
-				/* @__PURE__ */ z("div", {
-					className: "mt-1 font-mono text-2xl font-semibold tabular-nums",
-					children: O(r?.value ?? 0)
-				}),
-				/* @__PURE__ */ B("div", {
-					className: "text-xs text-subtle",
-					children: [
-						"≈ ",
-						O(r?.tax ?? 0),
-						" moon tax at ",
-						e.ledger.tax_rate,
-						"%"
-					]
-				})
-			] }), e.outstanding > 0 ? /* @__PURE__ */ B(n, {
-				tone: "warning",
-				children: [O(e.outstanding), " owed"]
-			}) : /* @__PURE__ */ z(n, {
-				tone: "success",
-				children: "All paid"
-			})]
-		})
-	});
-}
-var ue = D({
+var ce = D({
 	routes: [{
 		path: "",
-		Component: ce
+		Component: function() {
+			return j("moons.view_ledger") ? /* @__PURE__ */ z(Z, {}) : /* @__PURE__ */ z($, {});
+		}
 	}, {
 		path: "me",
 		Component: $
@@ -837,12 +808,49 @@ var ue = D({
 	widgets: [{
 		id: "my-mining",
 		title: "Moon mining",
-		Component: le,
+		Component: function() {
+			let { data: e, isLoading: t } = Q("");
+			if (t) return /* @__PURE__ */ z(h, { className: "h-16" });
+			if (!e) return null;
+			let r = e.ledger.members[0];
+			return /* @__PURE__ */ z(L, {
+				to: "/p/moons/me",
+				className: "block",
+				children: /* @__PURE__ */ B("div", {
+					className: "flex items-end justify-between gap-6",
+					children: [/* @__PURE__ */ B("div", { children: [
+						/* @__PURE__ */ B("div", {
+							className: "text-xs text-muted",
+							children: ["Mined in ", e.ledger.label]
+						}),
+						/* @__PURE__ */ z("div", {
+							className: "mt-1 font-mono text-2xl font-semibold tabular-nums",
+							children: O(r?.value ?? 0)
+						}),
+						/* @__PURE__ */ B("div", {
+							className: "text-xs text-subtle",
+							children: [
+								"≈ ",
+								O(r?.tax ?? 0),
+								" moon tax at ",
+								e.ledger.tax_rate,
+								"%"
+							]
+						})
+					] }), e.outstanding > 0 ? /* @__PURE__ */ B(n, {
+						tone: "warning",
+						children: [O(e.outstanding), " owed"]
+					}) : /* @__PURE__ */ z(n, {
+						tone: "success",
+						children: "All paid"
+					})]
+				})
+			});
+		},
 		size: "sm",
 		order: 40
 	}]
 });
-//#endregion
-export { ue as default };
+export { ce as default };
 
-export const classes = ["!data","!o","---","--------------------------------------------------------------------------","--------------------------------------------------------------------------------------","------------------------------------------------------------------------------------------","-------------------------------------------------------------------------------------------------","@conduit/sdk","@tanstack/react-query","a","account","accountant","accounts","action","actions","align","all","alt","amount","and","are","aria-label","as","at","available_corporations","back","be","been","bg-bg/40","bill","billed","block","boolean","border","border-border","but","by","can","canManage","canView","can_close","character","character_id","characters","charging","checked","children","className","close","closed","closed_at","closing","confirmLabel","const","corporation","corporations","count","covers","current","currentColor","cursor-pointer","cx","cy","danger","dashboard","data","date","day","default","description","didn","director","disabled","divide-border","divide-y","drills","each","else","enabled","estimate","export","eyebrow","false","far","few","figures","fill","fixed","fixes","flex","flex-wrap","font-medium","font-mono","font-semibold","footer","for","form","format","from","full","function","gap-2","gap-2.5","gap-3","gap-4","gap-6","get","ghost","go","grid","h-16","h-28","h-40","h-48","h-fit","had","has","have","height","here","hint","history","how","href","icon","icons","id","if","import","in","info","inline","inline-flex","interactive","interface","invoice","invoices","is","isLoading","isn","it","items","items-center","items-end","justify-between","keep","keeps","key","label","lazy","leadership","ledger","length","lg","list-disc","loading","login","m16.71","m7","m9","manage_ledger","max","mb-1","mb-3","me","means","member","members","min","min-w-0","mine","mined","miners","mining","mono","month","monthly","months","moon","moons","mt-1","mutationFn","my-mining","n","name","new","nobody","none","not","nothing","now","number","numeric","observer_id","of","off","on","onChange","onCheckedChange","onClick","onClose","onConfirm","onError","onOpenChange","onPaid","onReopen","onSuccess","once","ones","only","open","options","or","order","ore","ores","outstanding","over","owe","owed","own","p","paid","paid_at","part","partial","patch","path","pay","payment_instructions","per","pills","pl-16","pl-5","placeholder","portrait","post","previous_owner","price","prices","primary","put","px-3","px-card","py-2.5","py-3","qc","quantity","queryFn","queryKey","rate","react","react-router","reason","refresh","registered","removed","removed_at","reopen","reopened","rest","return","right","rotate-90","round","rounded","rounded-lg","routes","rows","rx","ry","s","save","see","sent","series","set","setConfirm","setForm","setMonth","setOpen","setSettingsOpen","settings","shown","shows","since","site","size","size-4","size-6","sm","sm:grid-cols-2","sm:grid-cols-3","sm:grid-cols-4","so","sold","space-y-4","space-y-5","space-y-6","src","step","still","string","stroke","strokeLinecap","strokeLinejoin","strokeWidth","style","success","synced","t","tabular-nums","taken","tax","tax_rate","tells","text-2xl","text-[13px]","text-muted","text-sm","text-subtle","text-xs","that","the","their","them","they","this","those","ticked","ticker","title","to","today","toggle","told","tone","totals","transition-transform","true","truncate","type","type_id","undefined","units","unregistered_value","until","up","use","useQueryClient","useState","used","user_id","value","values","variant","viewBox","view_ledger","viewer","void","w-32","w-56","warning","was","were","what","when","while","whoever","whose","widget","widgets","width","with","without","won","worth","x","xl:grid-cols-4","xl:grid-cols-[1fr_380px]","yet","you","your"];
+export const classes = ["!data","!o","---","--------------------------------------------------------------------------","--------------------------------------------------------------------------------------","------------------------------------------------------------------------------------------","-------------------------------------------------------------------------------------------------","@conduit/sdk","@tanstack/react-query","a","account","accountant","action","actions","added","added_at","align","all","alt","amount","and","are","aria-label","as","at","available_corporations","back","be","been","before","bg-bg/40","bill","billed","block","boolean","border","border-border","but","by","can","canManage","canView","can_close","character","character_id","characters","charging","checked","children","className","close","closed","closed_at","closing","confirmLabel","const","corporation","corporations","count","covers","current","currentColor","cursor-pointer","cx","cy","danger","dashboard","data","date","day","default","description","didn","director","disabled","divide-border","divide-y","drills","during","each","else","enabled","estimate","export","eyebrow","false","far","few","figures","fill","fixed","fixes","flex","flex-wrap","font-medium","font-mono","font-semibold","footer","for","form","format","from","full","function","gap-2","gap-2.5","gap-3","gap-4","gap-6","get","ghost","go","grid","h-16","h-28","h-40","h-48","h-fit","had","has","have","height","here","hint","history","how","href","icon","icons","id","if","import","in","info","inline","inline-flex","interactive","interface","invoice","invoices","is","isLoading","isn","it","items","items-center","items-end","its","justify-between","keep","keeps","key","label","lazy","leadership","ledger","length","lg","list-disc","loading","login","m16.71","m7","m9","manage_ledger","max","mb-1","mb-3","me","means","member","members","min","min-w-0","mine","mined","miners","mining","mono","month","monthly","months","moon","moons","mt-1","mutationFn","my-mining","n","name","new","nobody","none","not","nothing","now","number","numeric","observer_id","of","off","on","onChange","onCheckedChange","onClick","onClose","onConfirm","onError","onOpenChange","onPaid","onReopen","onSuccess","once","ones","only","open","options","or","order","ore","ores","outstanding","over","owe","owed","own","owner","p","paid","paid_at","part","partial","patch","path","pay","payment_instructions","per","pills","pl-16","pl-5","placeholder","portrait","post","previous_owner","price","prices","primary","put","px-3","px-card","py-2.5","py-3","qc","quantity","queryFn","queryKey","rate","react","react-router","reason","refresh","registered","removed","removed_at","reopen","reopened","rest","return","right","rotate-90","round","rounded","rounded-lg","routes","rows","rx","ry","s","save","see","sent","series","set","setConfirm","setForm","setMonth","setOpen","setSettingsOpen","settings","shown","shows","since","site","size","size-4","size-6","sm","sm:grid-cols-2","sm:grid-cols-3","sm:grid-cols-4","so","sold","space-y-4","space-y-5","space-y-6","src","step","still","string","stroke","strokeLinecap","strokeLinejoin","strokeWidth","style","success","synced","t","tabular-nums","taken","tax","tax_rate","tells","text-2xl","text-[13px]","text-muted","text-sm","text-subtle","text-xs","that","the","their","them","they","this","those","ticked","ticker","title","to","today","toggle","told","tone","totals","transition-transform","true","truncate","type","type_id","undefined","units","unregistered_value","until","up","use","useQueryClient","useState","used","user_id","value","values","variant","viewBox","view_ledger","viewer","void","w-32","w-56","warning","was","were","weren","what","when","while","whoever","whose","widget","widgets","width","with","without","won","worth","x","xl:grid-cols-4","xl:grid-cols-[1fr_380px]","yet","you","your"];

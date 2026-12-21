@@ -133,11 +133,17 @@ def sync_membership(m: ServerMembership, user=None, s: DiscordSettings | None = 
                     mappings: list[RoleMapping] | None = None) -> str:
     """Bring one member's roles and nickname on one extra server up to date. "" when it worked, else what went
     wrong. Raises nothing: Discord's errors are recorded on the membership."""
+    return sync_membership_result(m, user, s, mappings)[0]
+
+
+def sync_membership_result(m: ServerMembership, user=None, s: DiscordSettings | None = None,
+                           mappings: list[RoleMapping] | None = None) -> tuple[str, bool]:
+    """``sync_membership``, plus whether it's worth trying again soon (see ``discord_api.worth_retrying``)."""
     s = s or DiscordSettings.load()
     server = m.server
     user = user or m.account.user
     if not (s.configured and server.enabled):
-        return ""
+        return "", False
     if mappings is None:
         mappings = list(RoleMapping.objects.filter(server=server))
     managed = {r.role_id for r in mappings} | set(m.roles)
@@ -146,12 +152,12 @@ def sync_membership(m: ServerMembership, user=None, s: DiscordSettings | None = 
         member = api.member(s.bot_token, server.guild_id, discord_id)
         if member is None:
             _status(m, "Not on the server; press Join on the Discord page to come back", roles=[], on_server=False)
-            return m.sync_error
+            return m.sync_error, False
         allowed = may_join(user, server)
         if not allowed and server.kick_without_access and not m.was_on_server:
             api.kick(s.bot_token, server.guild_id, discord_id)
             _ended(m, f"{user.display_name} was removed from {server.name or 'an extra Discord server'} (no access any more)")
-            return ""
+            return "", False
         wanted = desired_roles(user, mappings) if allowed else set()
         current = set(member.get("roles", []))
         changes: dict = {}
@@ -173,40 +179,45 @@ def sync_membership(m: ServerMembership, user=None, s: DiscordSettings | None = 
         if not allowed:
             warning = warning or "No access to this server any more: the roles it gave were taken away"
         _status(m, warning, roles=sorted(wanted), nickname=nick or member.get("nick") or "", on_server=True)
-        return warning
+        return warning, False
     except api.DiscordError as exc:
         log.warning("Discord sync for %s on %s failed: %s", user, server, exc)
         _status(m, explain(exc))
-        return m.sync_error
+        return m.sync_error, api.worth_retrying(exc)
 
 
-def sync_user(user, s: DiscordSettings | None = None, server_mappings: dict | None = None) -> None:
-    """Every extra server this member joined from here. Asks Discord nothing when they joined none."""
+def sync_user(user, s: DiscordSettings | None = None, server_mappings: dict | None = None) -> bool:
+    """Every extra server this member joined from here. Asks Discord nothing when they joined none. Returns whether
+    one of them is worth trying again soon."""
     memberships = list(ServerMembership.objects.filter(account__user=user, server__enabled=True).select_related("server", "account"))
     if not memberships:
-        return
+        return False
     s = s or DiscordSettings.load()
+    again = False
     for m in memberships:
         mappings = server_mappings.get(m.server_id, []) if server_mappings is not None else None
-        sync_membership(m, user, s, mappings)
+        again = sync_membership_result(m, user, s, mappings)[1] or again
+    return again
 
 
 def sync_server(server: ExtraServer) -> dict:
-    """Everyone who joined this server from here."""
+    """Everyone who joined this server from here. ``again``: how many failed in a way worth trying again soon."""
     s = DiscordSettings.load()
     if not (s.configured and server.enabled):
-        return {"synced": 0, "failed": 0}
+        return {"synced": 0, "failed": 0, "again": 0}
     mappings = list(RoleMapping.objects.filter(server=server))
-    synced = failed = 0
+    synced = failed = again = 0
     for m in ServerMembership.objects.filter(server=server).select_related(
             "account__user__main_character__corporation", "account__user__main_character__alliance"):
-        if sync_membership(m, m.account.user, s, mappings):
+        error, retry = sync_membership_result(m, m.account.user, s, mappings)
+        if error:
             failed += 1
+            again += retry
         else:
             synced += 1
     server.last_full_sync = timezone.now()
     server.save(update_fields=["last_full_sync"])
-    return {"synced": synced, "failed": failed}
+    return {"synced": synced, "failed": failed, "again": again}
 
 
 def end_membership(m: ServerMembership, *, kick: bool | None = None, s: DiscordSettings | None = None, summary: str = "") -> None:

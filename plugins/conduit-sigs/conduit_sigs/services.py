@@ -87,16 +87,40 @@ def vetter_can_view(user, character) -> bool:
     if character.user_id is None or character.user_id == user.pk:
         return False
     return (Request.objects.filter(user_id=character.user_id, status__in=Request.OPEN_STATES, program__in=vetter_programs(user))
-            .filter(Q(opened_by__isnull=True) | Q(messages__author_id=F("user_id"))).exists())
+            .filter(took_part_q()).exists())
 
 
+def has_taken_part(req: Request) -> bool:
+    """They asked themselves (or it's a re-vet), or, for an invite, they have answered or written to the vetters.
+    Until then the vetters see only the main character's name and corporation: no characters, checks, requirements
+    or earlier requests, and the person is in no stage group."""
+    return req.opened_by_id is None or req.messages.filter(author_id=req.user_id, event__in=PART_EVENTS).exists()
+
+
+#: The candidate's own messages that count as taking part: what they wrote, and the took-part mark. Withdrawing doesn't.
+PART_EVENTS = ("", TOOK_PART)
+
+
+def took_part_q() -> Q:
+    """``has_taken_part`` as a filter on requests."""
+    return Q(opened_by__isnull=True) | Q(messages__author_id=F("user_id"), messages__event__in=PART_EVENTS)
+
+
+@transaction.atomic
 def took_part(req: Request, user) -> None:
     """The candidate of an invited request took part in it, so its vetters may now open their sheets (the request
-    page told them so). Recorded once, as a message on the request."""
-    if req.opened_by_id is None or req.user_id != user.pk or req.messages.filter(author_id=user.pk).exists():
+    page told them so). Recorded once, as a message on the request. Only now are they put in the Candidate group and
+    the checks run: being invited alone shares nothing about them."""
+    if req.opened_by_id is None or req.user_id != user.pk:
+        return
+    _lock(req)
+    if has_taken_part(req):
         return
     Message.objects.create(request=req, author=user, text="Took part in the request (the vetters may now open the "
                            "character sheets)", event=TOOK_PART)
+    if req.kind == Request.Kind.NEW:
+        _add(req, req.program.candidate_group, None, f"took part in a {req.program.name} request")
+    run_checks(req)
 
 
 def membership(user, program: Program) -> Membership | None:
@@ -149,6 +173,16 @@ def in_coalition(program: Program, user) -> bool:
     if user.state_id and program.allowed_states.filter(pk=user.state_id).exists():
         return True
     return user.groups.filter(pk__in=program.allowed_groups.values("pk")).exists()
+
+
+def coalition_q(program: Program) -> Q:
+    """``in_coalition`` as a filter on accounts (everyone for a program with no list)."""
+    if not program.has_coalition:
+        return Q()
+    return (Q(main_character__alliance_id__in=program.allowed_alliances.values("pk"))
+            | Q(main_character__corporation_id__in=program.allowed_corporations.values("pk"))
+            | Q(state_id__in=program.allowed_states.values("pk"))
+            | Q(pk__in=get_user_model().objects.filter(groups__in=program.allowed_groups.values("pk")).values("pk")))
 
 
 def ask_refusal(program: Program, user) -> str:
@@ -222,8 +256,13 @@ def _check_new_groups(groups, by) -> None:
             raise SigError(f"Only someone who manages access, or a leader of {g.name}, can make it a stage group", 403)
 
 
-def group_refusal(group, user) -> str:
-    """Why the program can't add ``user`` to ``group`` right now (the core's own "add member" checks), or ""."""
+def group_refusal(group, user, by=None) -> str:
+    """Why the program can't add ``user`` to ``group`` right now (the core's own "add member" checks), or "".
+
+    Like a leader adding someone, the group's own requirements must pass; only someone who manages access may add a
+    person who doesn't meet them."""
+    from conduit.access import groups as access_groups
+
     profile = _profile(group)
     if profile is None:
         return ""
@@ -231,6 +270,10 @@ def group_refusal(group, user) -> str:
         return "it's a smart group, filled by its rules"
     if not profile.allows(user):
         return "their state isn't allowed in this group"
+    if by is None or not by.has_perm("site.manage_access"):
+        problems = access_groups.failed_requirements(user, profile)
+        if problems:
+            return "they don't meet the group's requirements: " + "; ".join(problems)
     return ""
 
 
@@ -426,7 +469,7 @@ def _add(req: Request, group, by, note: str) -> str:
 
     if group is None:
         return ""
-    reason = group_refusal(group, req.user)
+    reason = group_refusal(group, req.user, by)
     if reason:
         Message.objects.create(request=req, author=None, internal=True,
                                text=f"Not added to {group.name} ({reason}). Add them under Groups once they may be in it.")
@@ -508,9 +551,11 @@ def _link(req: Request) -> str:
 def _open(user, program: Program, *, answers: dict, opened_by=None, kind=Request.Kind.NEW, due_at=None) -> Request:
     req = Request.objects.create(user=user, program=program, kind=kind, answers=answers, opened_by=opened_by, due_at=due_at,
                                  status=Request.Status.CHECKS)
-    if kind == Request.Kind.NEW:
-        _add(req, program.candidate_group, None, f"asked to join {program.name}")
-    run_checks(req)
+    # An invite waits for the person to take part (took_part) before it puts them anywhere or looks at them.
+    if opened_by is None:
+        if kind == Request.Kind.NEW:
+            _add(req, program.candidate_group, None, f"asked to join {program.name}")
+        run_checks(req)
     req.status = Request.Status.VOTING
     req.save(update_fields=["status", "updated_at"])
     if program.requirements:
@@ -627,15 +672,24 @@ def _plugin_on(plugin_id: str, module: str) -> bool:
     return True
 
 
-def _check_blacklist(chars) -> dict:
+def _check_blacklist(user, chars) -> dict:
     if not _plugin_on("blacklist", "conduit_blacklist.services"):
         return {"available": False}
+    from conduit_blacklist.models import Entry, Match
     from conduit_blacklist.services import entries_for_characters
 
     # Every character, its corporation and its alliance. Only read: nobody is warned just because a request opened.
     pairs = entries_for_characters(chars)
     items = [{"character_id": c.pk, "character": c.name, "entry_id": e.pk, "entry": e.name, "kind": e.kind, "severity": e.severity}
              for c, e in pairs]
+    # And matches found on this account earlier and not dealt with yet, like Recruitment brings up when someone
+    # applies: unlinking a blacklisted alt before asking doesn't make it go away.
+    seen = {(i["entry_id"], i["character_id"]) for i in items}
+    for m in (Match.objects.filter(user=user, resolved_at__isnull=True, entry__in=Entry.objects.active())
+              .select_related("entry").order_by("found_at")):
+        if (m.entry_id, m.character_id) not in seen:
+            items.append({"character_id": m.character_id, "character": m.character_name, "entry_id": m.entry_id,
+                          "entry": m.entry.name, "kind": m.entry.kind, "severity": m.entry.severity})
     return {"available": True, "matches": len(items), "banned": sum(1 for i in items if i["severity"] == "banned"), "items": items}
 
 
@@ -684,7 +738,7 @@ def run_checks(req: Request) -> dict:
     """Everything the checks panel shows. Checks only report; they never decide."""
     chars = list(Character.objects.filter(user_id=req.user_id).select_related("info", "skill_summary", "token"))
     req.checks = {
-        "blacklist": _check_blacklist(chars),
+        "blacklist": _check_blacklist(req.user, chars),
         "spycheck": _check_spycheck(req.user),
         "account": _check_account(req.user, chars),
         "discord": _check_discord(req.user),
@@ -697,6 +751,8 @@ def run_checks(req: Request) -> dict:
 def rerun_checks(req: Request, by) -> Request:
     if not req.is_open:
         raise SigError("This request is closed")
+    if not has_taken_part(req):
+        raise SigError(f"The checks run once {req.user.display_name} takes part in the request")
     run_checks(req)
     return req
 
@@ -710,7 +766,7 @@ def checks_summary(checks: dict) -> dict:
 
 
 def check_evidence(req: Request, check: str, by, request=None) -> dict:
-    if check != "blacklist":
+    if check != "blacklist" or not has_taken_part(req):
         raise SigError("That check has no evidence to open", 404)
     items = (req.checks or {}).get("blacklist", {}).get("items", [])
     reasons = {}
@@ -733,6 +789,8 @@ def vote_refusal(req: Request, by) -> str:
         return "You can't vote on your own request"
     if shares_character(req.user_id, by.pk):
         return "You can't vote on this request: your account and theirs have shared a character"
+    if not has_taken_part(req):
+        return f"You can vote once {req.user.display_name} takes part in the request (answers it or writes to the vetters)"
     return ""
 
 
@@ -873,6 +931,8 @@ def message(req: Request, by, text: str, internal: bool) -> Message:
         recent = req.messages.filter(author=by, event="", created_at__gt=timezone.now() - MESSAGES_PER).count()
         if recent >= MAX_MESSAGES:
             raise SigError("That's a lot of messages; give the vetters a few minutes to answer", 429)
+    if not vetter:
+        took_part(req, by)
     m = Message.objects.create(request=req, author=by, text=text, internal=internal)
     if not vetter:
         notify(vetters_of(req.program, exclude=[by.pk]), f"{by.display_name} wrote on their {req.program.name} request", text[:300],
@@ -1123,9 +1183,11 @@ def request_out(req: Request, viewer, *, detail: bool = False) -> dict:
         "due_at": req.due_at.isoformat() if req.due_at else None,
         "end_reason": req.end_reason,
     }
+    took = has_taken_part(req) if vetter_view else True
     if vetter_view:
         out["user"] = _user_ref(req.user)
         out["invited"] = req.opened_by_id is not None
+        out["took_part"] = took
         out["tally"] = tally(req)
         out["my_vote"] = req.votes.filter(voter=viewer).values_list("choice", flat=True).first()
     if detail:
@@ -1134,23 +1196,28 @@ def request_out(req: Request, viewer, *, detail: bool = False) -> dict:
         out["messages"] = [message_out(m, vetter_view=vetter_view, viewer=viewer) for m in msgs if vetter_view or not m.internal]
         if vetter_view:
             out["opened_by"] = req.opened_by.display_name if req.opened_by else None
-            out["checks"] = checks_summary(req.checks)
-            out["checks_at"] = req.checks_at.isoformat() if req.checks_at else None
-            out["requirements"] = reqs.checklist(req.user, p.requirements)
+            out["vote_refusal"] = vote_refusal(req, viewer)
             out["votes"] = [{"voter": v.voter.display_name, "voter_id": v.voter_id, "choice": v.choice, "note": v.note,
                              "mine": v.voter_id == viewer.pk, "updated_at": v.updated_at.isoformat()}
                             for v in req.votes.select_related("voter")]
             out["vouches"] = [{"voucher": v.voucher.display_name, "note": v.note, "created_at": v.created_at.isoformat()}
                               for v in req.vouches.select_related("voucher")]
-            out["vote_refusal"] = vote_refusal(req, viewer)
+            out["stages"] = {f: _group_ref(getattr(p, f)) for f in STAGE_FIELDS}
+            out["probation_days"] = p.probation_days
+            if not took:
+                # Invited and not taken part yet: who they are, and nothing more about them.
+                main = req.user.main_character
+                out["user"]["corporation"] = main.corporation.name if main and main.corporation else None
+                return out
+            out["checks"] = checks_summary(req.checks)
+            out["checks_at"] = req.checks_at.isoformat() if req.checks_at else None
+            out["requirements"] = reqs.checklist(req.user, p.requirements)
             # Live character data only while the request is being decided, like the character sheets themselves.
             out["characters"] = characters_out(req.user) if req.is_open else []
             # Earlier requests and why they ended (e.g. they left the coalition and came back).
             out["history"] = [{"id": r.pk, "status": r.status, "kind": r.kind, "end_reason": r.end_reason,
                                "created_at": r.created_at.isoformat(), "decided_at": r.decided_at.isoformat() if r.decided_at else None}
                               for r in Request.objects.filter(user_id=req.user_id, program=p).exclude(pk=req.pk)]
-            out["stages"] = {f: _group_ref(getattr(p, f)) for f in STAGE_FIELDS}
-            out["probation_days"] = p.probation_days
         else:
             out["needs_answers"] = req.is_open and any(q.get("required") and req.answers.get(q["id"]) in (None, "") for q in p.questions)
     return out
@@ -1217,12 +1284,13 @@ def join_state(program: Program, user) -> dict:
             "data_stale": bool(checklist) and reqs.data_stale(user)}
 
 
-def find_people(q: str, viewer) -> list[dict]:
-    """Accounts by main character name, for vetters opening a request for someone (invite)."""
+def find_people(q: str, viewer, program: Program) -> list[dict]:
+    """Accounts by main character name, for vetters opening a request for someone (invite). Only people the program
+    could take (its coalition): it isn't a directory of everyone who ever signed in."""
     q = (q or "").strip()
     if len(q) < PEOPLE_MIN_QUERY:
         return []
-    qs = (get_user_model().objects.filter(is_active=True, main_character__name__icontains=q).exclude(pk=viewer.pk)
+    qs = (get_user_model().objects.filter(coalition_q(program), is_active=True, main_character__name__icontains=q).exclude(pk=viewer.pk)
           .select_related("main_character__corporation", "main_character__alliance").order_by("main_character__name")[:10])
     out = []
     for u in qs:

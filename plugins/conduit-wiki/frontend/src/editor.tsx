@@ -10,7 +10,7 @@ import { usePage } from "./pages";
 import { flatten, useOverview } from "./shell";
 import { type Audience, BASE, HOME, type Page } from "./types";
 
-const HELP = "**bold**, *italic*, `code`, [link](https://…), [[Page Title]] links to another page, # headings, - lists (indent to nest), 1. lists, - [ ] tasks, > quotes, | tables |, ``` code blocks, ![image](https://…).";
+const HELP = "**bold**, *italic*, `code`, [link](https://…), [[Page Title]] links to another page, # headings, - lists (indent to nest), 1. lists, - [ ] tasks, > quotes, | tables |, ``` code blocks, ![image](/api/core/images/…) (images uploaded to the site).";
 
 export function EditorPage() {
   const { slug } = useParams();

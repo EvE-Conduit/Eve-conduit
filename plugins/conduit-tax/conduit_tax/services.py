@@ -32,8 +32,9 @@ from .models import TAX_REF_TYPES, Invoice, LedgerMonth, Payment, Settlement, Ta
 #: How long after a month ends closing it waits for wallets that haven't synced past the end. After that a corporation
 #: that stopped syncing (it left, or nobody's login can read its wallets) no longer holds the month up.
 SYNC_GRACE = timedelta(days=2)
-#: Below this, ids are NPC corporations, factions and agents (CONCORD is 1000125), never a player's character.
-NPC_MAX_ID = 3_000_000
+#: Below this, ids are NPC corporations, factions and agents (CONCORD is 1000125, agents are 3,000,000-3,999,999),
+#: never a player's character (those start at 90,000,000).
+NPC_MAX_ID = 4_000_000
 
 
 class LedgerError(Exception):
@@ -118,10 +119,14 @@ def unsynced_corporations(month: date) -> set[int]:
     return ids - synced
 
 
-def removed_characters(month: date, activity: dict[int, float], names: dict[int, str]) -> list[dict]:
+def removed_characters(month: date, activity: dict[int, float], names: dict[int, str], added_late: dict | None = None) -> list[dict]:
     """Characters taxed in the month that nobody has registered now, but that were on a member's account and taken off
     it since the month began (removed by the member, or sold): ``activity`` is what the corporation took from each
     unregistered character. Their tax is on nobody's bill, so whoever closes the month is told.
+
+    ``added_late`` maps characters registered now but added to their account during the month to (when, the owner):
+    what they earned before that is in ``activity`` too, and is on nobody's bill either (a new owner doesn't pay for the
+    old one's income), so they are always listed, with or without a removal on record.
 
     This only warns. The audit log names who had the character, but it isn't an ownership history (a sold character
     leaves the same trace as one taken off to dodge the bill, and old events are cleared away), so nobody is billed
@@ -129,21 +134,27 @@ def removed_characters(month: date, activity: dict[int, float], names: dict[int,
     from conduit.accounts.models import User
     from conduit.audit.models import AuditEvent
 
+    added_late = added_late or {}
     found: dict[int, AuditEvent] = {}
     for e in AuditEvent.objects.filter(action="character.removed", at__gte=_at(month)).order_by("at"):
         cid = (e.details or {}).get("character_id")
-        if cid in activity:
-            found[cid] = e  # the latest removal
+        if cid in activity and (cid not in added_late or e.at <= added_late[cid][0]):
+            found[cid] = e  # the latest removal (before it was added again)
     owner_of = {cid: e.details.get("user_id") or e.details.get("impersonating") or (e.actor_id if e.actor_type == AuditEvent.Actor.USER else None)
                 for cid, e in found.items()}
     users = {u.pk: u for u in User.objects.filter(pk__in={o for o in owner_of.values() if o}).select_related("main_character")}
     out = []
-    for cid, e in found.items():
-        owner = users.get(owner_of[cid])
+    for cid in [*found, *(c for c in added_late if c not in found and c in activity)]:
+        e = found.get(cid)
+        owner = users.get(owner_of[cid]) if e else None
+        added = added_late.get(cid)
         out.append({
-            "character_id": cid, "name": names.get(cid) or e.details.get("name") or f"Character {cid}", "collected": activity[cid],
-            "removed_at": e.at.isoformat(), "sold": bool(e.details.get("sold")),
+            "character_id": cid, "name": names.get(cid) or (e.details.get("name") if e else None) or f"Character {cid}",
+            "collected": activity[cid],
+            "removed_at": e.at.isoformat() if e else None, "sold": bool(e.details.get("sold")) if e else False,
             "previous_owner": {"id": owner.pk, "name": owner.display_name} if owner else None,
+            "added_at": added[0].isoformat() if added else None,
+            "owner": {"id": added[1].pk, "name": added[1].display_name} if added else None,
         })
     return sorted(out, key=lambda r: -r["collected"])
 
@@ -193,6 +204,11 @@ def ledger(month: date, user=None, viewer=None) -> dict:
 
     corp_rates = dict(CorporationInfo.objects.filter(corporation_id__in={e.corporation_id for e, _ in rows}).values_list("corporation_id", "tax_rate"))
     characters = {c.pk: c for c in Character.objects.filter(pk__in={cid for _, cid in rows}).select_related("user__main_character")}
+    if user is not None:
+        # A member's own page shows only what their characters earned while they had them.
+        rows = [(e, cid) for e, cid in rows if e.date >= characters[cid].added_at]
+    #: Registered characters that earned in the month before their owner added them (bought, or added again): when.
+    added_late = {cid: characters[cid].added_at for e, cid in rows if cid in characters and e.date < characters[cid].added_at}
     names = names_for({cid for _, cid in rows} - set(characters))
 
     members: dict[str, dict] = {}
@@ -204,7 +220,15 @@ def ledger(month: date, user=None, viewer=None) -> dict:
         corp_rate = corp_rates.get(e.corporation_id) or 0
         earned = amount / corp_rate if corp_rate > 0 else 0.0
         char = characters.get(cid)
-        if char is not None:
+        if char is not None and e.date < char.added_at:
+            # Earned before its owner had it (whoever had it then isn't known for sure): listed on its own, billed to nobody.
+            key = f"c{cid}"
+            char_name = char.name
+            member = members.get(key) or members.setdefault(key, {
+                "key": key, "user_id": None, "name": char_name, "registered": False,
+                "portrait": portrait_url(cid, 64), "characters": {},
+            })
+        elif char is not None:
             owner = char.user
             key = f"u{owner.pk}"
             member = members.get(key) or members.setdefault(key, {
@@ -262,7 +286,8 @@ def ledger(month: date, user=None, viewer=None) -> dict:
         # For whoever runs the ledger, not on a member's own page.
         "removed_characters": [] if user is not None else removed_characters(
             month, {m["characters"][0]["id"]: m["collected"] for m in out_members if not m["registered"]},
-            {m["characters"][0]["id"]: m["name"] for m in out_members if not m["registered"]}),
+            {m["characters"][0]["id"]: m["name"] for m in out_members if not m["registered"]},
+            {cid: (at, characters[cid].user) for cid, at in added_late.items()}),
         "rate": float(rate),
         "minimum": float(minimum),
         "totals": {

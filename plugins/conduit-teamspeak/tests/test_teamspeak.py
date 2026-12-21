@@ -710,3 +710,36 @@ def test_the_stored_password_never_goes_to_another_address(setup, server, api_cl
     assert resp.status_code == 200
     s = TeamSpeakSettings.load()
     assert (s.query_host, s.query_password) == ("new.example.com", "fresh")
+
+
+@pytest.mark.parametrize("fmt", ["{character:>100000000}", "{character!r}", "{character.__class__}", "{character[0]}", "{}",
+                                 "{corp:{character}}", "{character"])
+def test_nickname_formats_take_plain_placeholders_only(setup, api_client, admin_user, fmt):
+    """Field widths and the like would build huge strings every time a nickname is worked out."""
+    api_client.force_login(admin_user)
+    resp = api_client.call("put", "/api/p/teamspeak/admin/settings", {"query_host": "ts.example.com", "query_user": "x", "nickname_format": fmt})
+    assert resp.status_code == 400, fmt
+    with pytest.raises(services.TeamSpeakError):
+        services.check_format(fmt)
+
+
+def test_a_stored_format_with_a_width_falls_back_to_the_name(setup):
+    pilot, _ = setup
+    TeamSpeakSettings.objects.update(nickname_format="{character:>100000000}")
+    assert services.nickname_for(pilot) == "Pilot One"
+    TeamSpeakSettings.objects.update(nickname_format="[{corp_ticker}] {character}")
+    assert services.nickname_for(pilot) == "[TCORP] Pilot One"
+
+
+def test_changed_group_permissions_sync_the_member(setup, server, api_client, monkeypatch, django_capture_on_commit_callbacks):
+    """An admin changing what a group or state may do (access_teamspeak taken away, say) syncs its members at once."""
+    from conduit.events import bus
+    from conduit_teamspeak import tasks
+
+    pilot, _ = setup
+    link(api_client, server, pilot)
+    queued = []
+    monkeypatch.setattr(tasks.sync_user, "delay", lambda user_id: queued.append(user_id))
+    with django_capture_on_commit_callbacks(execute=True):
+        bus.emit("user.access_changed", user_id=pilot.pk, user=pilot.display_name, summary="permissions changed")
+    assert queued == [pilot.pk]

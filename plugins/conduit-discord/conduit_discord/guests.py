@@ -30,7 +30,7 @@ from conduit.events import bus
 
 from . import discord_api as api
 from .models import DiscordAccount, DiscordSettings, Guest, GuestLink
-from .services import LinkError, desired_roles, explain
+from .services import LinkError, desired_roles, explain, fill, format_problem
 
 log = logging.getLogger(__name__)
 
@@ -290,18 +290,16 @@ def guest_nickname(fmt: str, name: str) -> str | None:
     """How a guest appears on the server, cut to Discord's 32 characters; None when names are left alone."""
     if not fmt:
         return None
-    try:
-        nick = fmt.format(name=name)
-    except (KeyError, IndexError, ValueError):
+    nick = fill(fmt, {"name": name})
+    if nick is None:
         return None
     return " ".join(nick.split())[:NICK_MAX] or None
 
 
 def check_nickname_format(fmt: str) -> None:
-    try:
-        fmt.format(name="")
-    except (KeyError, IndexError, ValueError):
-        raise LinkError("The guest name has an unknown placeholder; use {name}") from None
+    problem = format_problem(fmt, ("name",))
+    if problem:
+        raise LinkError(f"The guest name {problem}; use {{name}}")
 
 
 def extend_link(link: GuestLink, hours: float) -> GuestLink:

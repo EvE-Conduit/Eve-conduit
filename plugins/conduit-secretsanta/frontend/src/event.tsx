@@ -336,7 +336,7 @@ function OrganiserPanel({ e, o }: { e: EventDetail; o: Organiser }) {
                       </span>
                     </Td>
                     <Td className="text-muted">{p.character?.name ?? "—"}</Td>
-                    <Td>{p.sent_at ? <Badge tone="success">{dateTime(p.sent_at)}</Badge> : <span className="text-subtle">—</span>}</Td>
+                    <Td>{p.sent ? <Badge tone="success">Sent</Badge> : <span className="text-subtle">—</span>}</Td>
                     <Td>{p.received_at ? <Badge tone="success">{dateTime(p.received_at)}</Badge> : <span className="text-subtle">—</span>}</Td>
                     <Td className="text-right">
                       {!o.ended_at && <Button size="sm" variant="ghost" onClick={() => setConfirm({ remove: p.id })}>Take out</Button>}

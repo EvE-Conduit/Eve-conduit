@@ -7,7 +7,7 @@ order is cancelled. Officers with ``store.fulfil_orders`` hand the items over in
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import UTC, timedelta
 
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
@@ -67,6 +67,44 @@ def award(user_id: int, points: int, reason: str, source: str, ref: str = "", by
     if not quiet:
         title = f"You earned {points:,} store points" if points > 0 else f"{-points:,} store points were taken off"
         notify(user_id, title, reason[:300], link="/p/store/me", level="success" if points > 0 else "info", category="p.store")
+    return entry
+
+
+def month_start():
+    """Midnight EVE time (UTC) on the first of this month."""
+    return timezone.now().astimezone(UTC).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+
+
+def award_projects(user_id: int, points: int, reason: str, ref: str, cap: int, by_id: int | None = None) -> PointEntry | None:
+    """Points for a delivery to an industry project, up to ``cap`` from projects per member in a calendar month (0: no
+    limit). Projects managers set the points, so over the cap the member gets what's left of it and store managers find
+    the rest in the audit log, to give by hand if it was earned. ``by_id`` is the manager who confirmed it."""
+    User = get_user_model()
+    if PointEntry.objects.filter(source=PointEntry.Source.PROJECTS, ref=ref).exists():
+        return None
+    with transaction.atomic():
+        # One payment at a time per member, so two deliveries confirmed at once can't both fit under the cap.
+        user = User.objects.select_for_update().filter(pk=user_id, is_active=True).first()
+        if user is None:
+            return None
+        paid = 0
+        if cap:
+            paid = (PointEntry.objects.filter(user_id=user_id, source=PointEntry.Source.PROJECTS, created_at__gte=month_start())
+                    .aggregate(n=Sum("points"))["n"] or 0)
+        pay = min(points, max(cap - paid, 0)) if cap else points
+        by = User.objects.filter(pk=by_id).first() if by_id else None
+        entry = None
+        if pay > 0:
+            entry = award(user_id, pay, reason if pay == points else f"{reason} ({points - pay:,} over this month's limit for industry projects)",
+                          PointEntry.Source.PROJECTS, ref, by=by)
+    if pay < points:
+        record("store.projects_capped", f"held back {points - pay:,} Corp Store points from an industry project delivery: "
+               f"{user.display_name} reached this month's limit of {cap:,} from projects", target=user,
+               details={"points": points, "paid": pay, "cap": cap, "ref": ref, "confirmed_by": by_id})
+        if pay <= 0:
+            notify(user_id, "No store points for this delivery",
+                   f"{reason[:200]}: you've had this month's {cap:,} points from industry projects already.",
+                   link="/p/store/me", level="info", category="p.store")
     return entry
 
 
@@ -159,9 +197,12 @@ def save_settings(data: dict, by, request=None) -> StoreSettings:
     s.fleet_points = _int(data.get("fleet_points") or 0, "Points for a fleet")
     s.mentor_points = _int(data.get("mentor_points") or 0, "Points for a graduation")
     s.projects_enabled = bool(data.get("projects_enabled", True))
+    if data.get("projects_monthly_cap") is not None:
+        s.projects_monthly_cap = _int(data["projects_monthly_cap"], "The monthly limit for industry projects", maximum=1_000_000_000)
     s.save()
     record("store.settings_saved", "changed how Corp Store points are earned", request=request, actor=by, target_type="plugin",
-           details={"referral": s.referral_points, "fleet": s.fleet_points, "mentor": s.mentor_points, "projects": s.projects_enabled})
+           details={"referral": s.referral_points, "fleet": s.fleet_points, "mentor": s.mentor_points, "projects": s.projects_enabled,
+                    "projects_monthly_cap": s.projects_monthly_cap})
     return s
 
 
@@ -335,11 +376,13 @@ def sources_out() -> dict:
 def settings_out() -> dict:
     s = StoreSettings.load()
     return {"referral_points": s.referral_points, "fleet_points": s.fleet_points, "mentor_points": s.mentor_points,
-            "projects_enabled": s.projects_enabled, "sources": sources_out()}
+            "projects_enabled": s.projects_enabled, "projects_monthly_cap": s.projects_monthly_cap, "sources": sources_out()}
 
 
 def recent_awards(limit: int = 50) -> list[dict]:
-    qs = PointEntry.objects.filter(source=PointEntry.Source.MANUAL).select_related("user__main_character", "created_by__main_character")[:limit]
+    """Points given by a person: by hand, and for industry project deliveries (whose points a projects manager set)."""
+    qs = (PointEntry.objects.filter(source__in=[PointEntry.Source.MANUAL, PointEntry.Source.PROJECTS])
+          .select_related("user__main_character", "created_by__main_character")[:limit])
     return [{**entry_out(e), "user": member_out(e.user)} for e in qs]
 
 

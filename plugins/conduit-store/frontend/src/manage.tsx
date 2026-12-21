@@ -195,6 +195,16 @@ function Earning({ settings }: { settings: StoreSettings }) {
           </div>
           <Switch checked={s.projects_enabled} onCheckedChange={(projects_enabled) => setS({ ...s, projects_enabled })} aria-label="Points from industry projects" />
         </div>
+        {s.projects_enabled && (
+          <div className="grid grid-cols-[1fr_96px] items-start gap-3">
+            <div>
+              <div className="text-sm font-medium">Monthly limit from industry projects</div>
+              <p className="text-xs text-muted">The most points one member gets from projects in a month (EVE time); 0 for no limit. Points held back are in the audit log.</p>
+            </div>
+            <Input type="number" min={0} aria-label="Monthly limit from industry projects" value={s.projects_monthly_cap}
+              onChange={(e) => setS({ ...s, projects_monthly_cap: Math.max(0, Math.floor(Number(e.target.value)) || 0) })} />
+          </div>
+        )}
         <div className="flex justify-end border-t border-border pt-4">
           <Button variant="primary" loading={save.isPending} onClick={() => save.mutate()}>Save</Button>
         </div>
@@ -223,7 +233,7 @@ function Award({ awards }: { awards: Manage["awards"] }) {
   });
   return (
     <Card>
-      <CardHeader title="Give or take points" description="For anything the automatic sources don't cover. The member is told why; it's in the audit log." />
+      <CardHeader title="Give or take points" description="For anything the automatic sources don't cover. The member is told why; it's in the audit log. Below: points given by hand and for industry project deliveries." />
       <CardBody className="space-y-4">
         <div className="space-y-1.5">
           <span className="block text-[13px] font-medium">Member</span>
@@ -249,7 +259,7 @@ function Award({ awards }: { awards: Manage["awards"] }) {
               <Avatar src={a.user.portrait} name={a.user.name} size="xs" />
               <div className="min-w-0 flex-1">
                 <div className="truncate"><span className="font-medium">{a.user.name}</span> <span className="text-muted">· {a.reason}</span></div>
-                <div className="text-xs text-subtle">{a.by} · {timeAgo(a.created_at)}</div>
+                <div className="text-xs text-subtle">{a.source === "projects" ? `Industry project${a.by ? `, confirmed by ${a.by}` : ""}` : a.by} · {timeAgo(a.created_at)}</div>
               </div>
               <span className={a.points > 0 ? "font-mono text-xs text-success-fg" : "font-mono text-xs text-danger-fg"}>
                 {a.points > 0 ? "+" : ""}{a.points.toLocaleString("en")}

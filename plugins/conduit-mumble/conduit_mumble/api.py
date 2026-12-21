@@ -195,6 +195,7 @@ def admin_out() -> dict:
             "temp_group": s.temp_group,
             "temp_display_format": s.temp_display_format,
             "temp_max_hours": s.temp_max_hours,
+            "reserved_names": s.reserved_names,
             "configured": s.configured,
             "authenticator_seen_at": s.authenticator_seen_at.isoformat() if s.authenticator_seen_at else None,
             "authenticator_version": s.authenticator_version,
@@ -230,6 +231,8 @@ class SettingsIn(Schema):
     temp_group: str = "temp"
     temp_display_format: str = "[TEMP] {name}"
     temp_max_hours: int = 48
+    #: Left out (an older page): kept as they are.
+    reserved_names: list[str] | None = None
 
 
 @router.put("/admin/settings")
@@ -250,12 +253,14 @@ def put_settings(request, payload: SettingsIn):
     _run(services.check_format, display_format, *services.PLACEHOLDERS)
     temp_display_format = payload.temp_display_format.strip()[:100] or "{name}"
     _run(services.check_format, temp_display_format, "name")
+    reserved = _run(services.clean_reserved_names, payload.reserved_names) if payload.reserved_names is not None else s.reserved_names
     temp_group = services.sanitize_group(payload.temp_group)
     if payload.temp_enabled and not temp_group:
         raise HttpError(400, "Give guests a Mumble group (lower-case letters, digits, - and _)")
     s.host, s.port, s.server_name = host[:200], payload.port, payload.server_name.strip()[:100]
     s.username_format, s.display_format, s.allow_cert_auth = username_format, display_format, payload.allow_cert_auth
     s.temp_enabled, s.temp_group, s.temp_display_format, s.temp_max_hours = payload.temp_enabled, temp_group, temp_display_format, payload.temp_max_hours
+    s.reserved_names = reserved
     s.save()
     if not s.allow_cert_auth:
         MumbleUser.objects.exclude(cert_hash="").update(cert_hash="")

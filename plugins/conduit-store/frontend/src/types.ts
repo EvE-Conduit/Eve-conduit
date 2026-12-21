@@ -70,6 +70,8 @@ export interface StoreSettings {
   fleet_points: number;
   mentor_points: number;
   projects_enabled: boolean;
+  /** The most points a member gets from industry projects in a calendar month; 0: no limit. */
+  projects_monthly_cap: number;
   sources: Record<"recruit" | "fleets" | "mentors" | "projects", PluginState>;
 }
 

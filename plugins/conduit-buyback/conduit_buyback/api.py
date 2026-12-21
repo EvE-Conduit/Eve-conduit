@@ -19,6 +19,10 @@ from .models import BuybackSettings, Contract, ItemPrice, Location, MarketRead, 
 
 router = Router(tags=["buyback"], auth=django_auth)
 MAX_PASTE = 200_000
+#: Quotes one member may ask for: in ``QUOTE_WINDOW`` seconds, and in a day (EVE time). Each one that buys anything is
+#: kept, with a tracking number, until it's cleaned up.
+QUOTE_LIMIT, QUOTE_WINDOW = 60, 600
+DAILY_QUOTE_LIMIT = 500
 
 
 def _run(fn, *args, **kwargs):
@@ -54,9 +58,19 @@ class QuoteIn(Schema):
     text: str = Field(max_length=MAX_PASTE)
 
 
+def _count_quote(user) -> None:
+    from django.utils import timezone
+
+    if services.count_use(f"buyback:quotes:{user.pk}", QUOTE_WINDOW) > QUOTE_LIMIT:
+        raise HttpError(429, "That's a lot of quotes in a short time; wait a few minutes and try again")
+    if services.count_use(f"buyback:quotes-day:{user.pk}:{timezone.now():%Y-%m-%d}", 86_400) > DAILY_QUOTE_LIMIT:
+        raise HttpError(429, f"You've asked for {DAILY_QUOTE_LIMIT} quotes today, the most in a day; try again tomorrow (EVE time)")
+
+
 @router.post("/programs/{program_id}/quote")
 def make_quote(request, program_id: int, payload: QuoteIn):
     p = _run(services.program_for, request.user, program_id)
+    _count_quote(request.user)
     return _run(services.quote, p, payload.text, user=request.user)
 
 

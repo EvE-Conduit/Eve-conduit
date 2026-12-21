@@ -388,10 +388,15 @@ def test_public_quotes_never_wait_for_esi(jita, program, client, monkeypatch):
     assert r.status_code == 400 and "200 lines" in r.json()["detail"]
     assert client.post(url, {"text": "x" * 40_001}, content_type="application/json").status_code == 422
 
-    # All visitors together have a budget too, whatever their addresses.
-    monkeypatch.setattr(public_api, "GLOBAL_LIMIT", 3)
-    codes = [client.post(url, {"text": "Pyerite 1"}, content_type="application/json", REMOTE_ADDR=f"203.0.113.{i}").status_code for i in range(3)]
-    assert codes == [200, 429, 429]  # two were used above
+    # All visitors together have a budget of kept quotes too, whatever their addresses. Past it they still get prices.
+    from conduit_buyback.models import Quote
+
+    monkeypatch.setattr(public_api, "GLOBAL_LIMIT", Quote.objects.filter(public=True).count() + 1)
+    rs = [client.post(url, {"text": "Pyerite 1"}, content_type="application/json", REMOTE_ADDR=f"203.0.113.{i}") for i in range(3)]
+    assert [r.status_code for r in rs] == [200, 200, 200]
+    assert [bool(r.json()["quote"]) for r in rs] == [True, False, False]
+    assert "paused" in rs[1].json()["blocked"] and rs[1].json()["value"] > 0
+    assert Quote.objects.filter(public=True).count() == public_api.GLOBAL_LIMIT
 
 
 def test_public_quotes_dont_wait_for_a_price_site_either(program, client, monkeypatch):

@@ -43,6 +43,8 @@ def taxed(db, corp, last_month):
     CorpSyncStatus.objects.create(corporation=corp, section="wallets", last_success=timezone.now())  # synced since last month ended
     pilot = make_user(90000001, "Pilot One", corporation=corp)
     Character.objects.create(id=90000002, name="Pilot Alt", owner_hash="alt", user=pilot, corporation=corp)
+    # On the account since before the month: what they earned in it is the member's.
+    Character.objects.filter(user=pilot).update(added_at=datetime.combine(last_month - timedelta(days=40), time(), tzinfo=UTC))
     EveName.objects.create(id=91000777, name="Stranger", category="character")
     day = datetime.combine(last_month + timedelta(days=3), time(12), tzinfo=UTC)
     journal(corp, day, "bounty_prizes", 1_000_000, CONCORD, 90000001)
@@ -315,6 +317,41 @@ def test_characters_taken_off_an_account_are_pointed_out(taxed, last_month, admi
     services.close_month(last_month, admin_user)
     assert Invoice.objects.get().amount == 500_000  # the main only: the warning doesn't bill anyone
     assert len(services.ledger(last_month)["removed_characters"]) == 1  # and stays on the closed month
+
+
+def test_a_new_owner_isnt_billed_for_what_the_character_earned_before(taxed, corp, last_month, admin_user, api_client):
+    """A character bought (or added) in the middle of a month: its new owner pays only on what it earned since they
+    added it. What came before is on nobody's bill, and whoever closes the month is told."""
+    buyer = make_user(90000500, "Buyer Main", corporation=corp)
+    Character.objects.filter(pk=90000500).update(added_at=datetime.combine(last_month - timedelta(days=40), time(), tzinfo=UTC))
+    added = datetime.combine(last_month + timedelta(days=10), time(12), tzinfo=UTC)
+    Character.objects.create(id=91000777, name="Stranger", owner_hash="new-owner-hash", user=buyer, corporation=corp, added_at=added)
+    journal(corp, added + timedelta(hours=1), "bounty_prizes", 300_000, CONCORD, 91000777)  # the buyer's own ratting
+    data = services.ledger(last_month)
+    mine = next(m for m in data["members"] if m["user_id"] == buyer.pk)
+    assert mine["collected"] == 300_000 and mine["tax"] == 150_000
+    before = next(m for m in data["members"] if m["key"] == "c91000777")
+    assert not before["registered"] and before["collected"] == 500_000 and before["tax"] == 0
+    (r,) = data["removed_characters"]
+    assert (r["character_id"], r["collected"], r["removed_at"], r["owner"]) == (91000777, 500_000.0, None, {"id": buyer.pk, "name": "Buyer Main"})
+    assert r["added_at"] == added.isoformat()
+    # The buyer's own page shows only their part.
+    api_client.force_login(buyer)
+    me = api_client.call("get", f"/api/p/tax/me?month={last_month:%Y-%m}").json()["ledger"]
+    assert [m["collected"] for m in me["members"]] == [300_000]
+    services.close_month(last_month, ledger_admin(admin_user))
+    inv = Invoice.objects.get(user=buyer)
+    assert inv.amount == 150_000 and inv.collected == 300_000
+
+
+def test_npc_agents_are_never_the_earner():
+    """Agents have ids from 3,000,000 to 3,999,999: a mission entry between an agent and the corporation has no pilot."""
+    from types import SimpleNamespace
+
+    corp_id = 98000001
+    assert services.earner(SimpleNamespace(corporation_id=corp_id, first_party_id=3018681, second_party_id=corp_id)) is None
+    assert services.earner(SimpleNamespace(corporation_id=corp_id, first_party_id=3999999, second_party_id=90000001)) == 90000001
+    assert services.earner(SimpleNamespace(corporation_id=corp_id, first_party_id=90000001, second_party_id=3018681)) == 90000001
 
 
 def test_a_bill_isnt_shown_to_someone_who_cant_see_all_it_covers(taxed, corp, last_month, api_client, admin_user):

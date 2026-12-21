@@ -1,9 +1,10 @@
-"""Sync a member's server groups as soon as their groups, state or main character change."""
+"""Sync a member's server groups as soon as their groups, state, main character or the permissions of their groups
+change."""
 
 from conduit.events import bus
 
 
-@bus.on("group.joined", "group.left", "user.state_changed", "character.main_changed")
+@bus.on("group.joined", "group.left", "user.state_changed", "character.main_changed", "user.access_changed")
 def resync(event):
     from conduit.plugins.services import is_enabled
 

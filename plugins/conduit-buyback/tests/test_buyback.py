@@ -744,3 +744,59 @@ def test_buyback_admins_switch_on_discord_pings(boss, api_client):
     resp = api_client.call("put", "/api/pings/buyback.contract_created", {"ping": True, "roles": ["123"]})
     assert resp.status_code == 200 and resp.json()["ping"] is True
     assert EventPing.objects.get(event="buyback.contract_created").roles == ["123"]
+
+
+# --- limits ----------------------------------------------------------------------------------------------------------
+
+
+def test_lines_with_nothing_to_sell_are_left_out(program, seller, client):
+    rows = pricing.parse("Tritanium 0\n0 x Pyerite\nVeldspar\t0\tOre\nRifter x 0\nTritanium 5")
+    assert [(r.name, r.quantity) for r in rows] == [("Tritanium", 5)]
+    client.force_login(seller)
+    r = client.post(f"/api/p/buyback/programs/{program.pk}/quote", {"text": "Tritanium 0\nPyerite 0"}, content_type="application/json")
+    assert r.status_code == 400 and not Quote.objects.exists()
+
+
+def test_members_quotes_are_rate_limited(program, seller, client, monkeypatch):
+    """Every quote that buys something is kept with a tracking number: one member can't fill the database with them."""
+    from conduit_buyback import api
+
+    client.force_login(seller)
+    url = f"/api/p/buyback/programs/{program.pk}/quote"
+    codes = [client.post(url, {"text": "Tritanium 1000"}, content_type="application/json").status_code for _ in range(api.QUOTE_LIMIT + 5)]
+    assert codes.count(200) == api.QUOTE_LIMIT and set(codes[api.QUOTE_LIMIT:]) == {429}
+    r = client.post(url, {"text": "Tritanium 1000"}, content_type="application/json")
+    assert "wait a few minutes" in r.json()["detail"]
+    assert Quote.objects.filter(user=seller).count() == api.QUOTE_LIMIT
+    # A day's quotes have a ceiling of their own, past the short window.
+    from django.core.cache import cache
+
+    cache.delete(f"buyback:quotes:{seller.pk}")
+    monkeypatch.setattr(api, "DAILY_QUOTE_LIMIT", api.QUOTE_LIMIT + 1)
+    assert client.post(url, {"text": "Tritanium 1000"}, content_type="application/json").status_code == 200
+    r = client.post(url, {"text": "Tritanium 1000"}, content_type="application/json")
+    assert r.status_code == 429 and "tomorrow" in r.json()["detail"]
+
+
+def test_public_calculator_limits_by_visitor_and_ipv6_network(program, client, monkeypatch):
+    """A few addresses can't lock everyone out of the public calculator, and one IPv6 /64 counts as one visitor."""
+    from conduit_buyback import public_api
+
+    program.public = True
+    program.save()
+    url = f"/api/public/p/buyback/programs/{program.pk}/quote"
+    for i in range(public_api.QUOTE_LIMIT):  # every address in one /64
+        assert client.post(url, {"text": "Tritanium 1"}, content_type="application/json", REMOTE_ADDR=f"2001:db8:1:2::{i + 1:x}").status_code == 200
+    r = client.post(url, {"text": "Tritanium 1"}, content_type="application/json", REMOTE_ADDR="2001:db8:1:2:ffff::1")
+    assert r.status_code == 429
+    assert client.post(url, {"text": "Tritanium 1"}, content_type="application/json", REMOTE_ADDR="2001:db8:1:3::1").status_code == 200
+    assert public_api.visitor(type("R", (), {"META": {"REMOTE_ADDR": "::ffff:203.0.113.9"}, "headers": {}})()) == "203.0.113.9"
+    # Many visitors using up the shared budget: a newcomer still gets prices, only no tracking number for a while.
+    monkeypatch.setattr(public_api, "GLOBAL_LIMIT", 80)
+    for i in range(3):
+        for _ in range(public_api.QUOTE_LIMIT):
+            if client.post(url, {"text": "Tritanium 1"}, content_type="application/json", REMOTE_ADDR=f"203.0.113.{i + 1}").status_code == 429:
+                break
+    r = client.post(url, {"text": "Tritanium 1000"}, content_type="application/json", REMOTE_ADDR="198.51.100.77")
+    assert r.status_code == 200 and r.json()["value"] > 0 and r.json()["quote"] is None and "paused" in r.json()["blocked"]
+    assert Quote.objects.filter(public=True).count() == public_api.GLOBAL_LIMIT

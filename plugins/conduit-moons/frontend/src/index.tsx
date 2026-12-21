@@ -36,14 +36,17 @@ interface Member {
   partial?: boolean;
 }
 
-/** A character that mined and was on a member's account, and has been taken off it since the month began. */
+/** A character that mined and was on a member's account, and has been taken off it since the month began, or that its
+ * owner added during the month (what it mined before that is on nobody's bill). */
 interface Removed {
   character_id: number;
   name: string;
   value: number;
-  removed_at: string;
+  removed_at: string | null;
   sold: boolean;
   previous_owner: { id: number; name: string } | null;
+  added_at: string | null;
+  owner: { id: number; name: string } | null;
 }
 
 interface Ledger {
@@ -180,13 +183,15 @@ function LedgerPage() {
           </div>
 
           {!!data.removed_characters?.length && (
-            <Alert tone="warning" title="Characters that mined were taken off their accounts">
-              Their tax is on nobody's bill{data.closed ? "" : " when this month is closed"}. Settle it with whoever had them:
+            <Alert tone="warning" title="Some characters that mined weren't on their current account all month">
+              The tax on what they mined while they weren't on their current owner's account is on nobody's bill{data.closed ? "" : " when this month is closed"}. Settle it with whoever had them:
               <ul className="mt-1 list-disc pl-5">
                 {data.removed_characters.map((r) => (
                   <li key={r.character_id}>
-                    <span className="font-medium">{r.name}</span>: mined {isk(r.value)}; {r.sold ? "sold and removed" : "removed"} {date(r.removed_at)}
+                    <span className="font-medium">{r.name}</span>: mined {isk(r.value)}
+                    {r.removed_at ? <>; {r.sold ? "sold and removed" : "removed"} {date(r.removed_at)}</> : null}
                     {r.previous_owner ? <> from <span className="font-medium">{r.previous_owner.name}</span>'s account</> : null}
+                    {r.added_at && r.owner ? <>; added to <span className="font-medium">{r.owner.name}</span>'s account {date(r.added_at)}</> : null}
                   </li>
                 ))}
               </ul>

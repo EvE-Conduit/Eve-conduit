@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 import secrets
+import string
 
 from django.conf import settings as django_settings
 from django.db import IntegrityError, transaction
@@ -65,19 +66,44 @@ def nickname_for(user, fmt: str) -> str | None:
         "alliance_ticker": alliance.ticker if alliance else "",
         "alliance": alliance.name if alliance else "",
     }
-    try:
-        nick = fmt.format(**values)
-    except (KeyError, IndexError, ValueError):
+    nick = fill(fmt, values)
+    if nick is None:
         nick = char.name
     nick = " ".join(nick.replace("[]", "").split())
     return nick[:NICK_MAX] or None
 
 
-def check_nickname_format(fmt: str) -> None:
+PLACEHOLDERS = ("character", "corp_ticker", "corp", "alliance_ticker", "alliance")
+
+
+def format_problem(fmt: str, names) -> str:
+    """What's wrong with a name format, or "". Only plain placeholders are allowed: no widths, conversions or
+    attributes ({character:>100000000} would build a huge string on every sync)."""
     try:
-        fmt.format(character="", corp_ticker="", corp="", alliance_ticker="", alliance="")
-    except (KeyError, IndexError, ValueError) as exc:
-        raise LinkError(f"The nickname format has an unknown placeholder: {exc}. Use {{character}}, {{corp_ticker}}, {{corp}}, {{alliance_ticker}} or {{alliance}}.") from None
+        fields = list(string.Formatter().parse(fmt))
+    except ValueError as exc:
+        return f"isn't a valid format ({exc})"
+    for _text, field, spec, conversion in fields:
+        if field is None:
+            continue
+        if field not in names:
+            return f"has an unknown placeholder: {{{field}}}"
+        if spec or conversion:
+            return f"may only use {{{field}}} as it is, without : or ! after the name"
+    return ""
+
+
+def fill(fmt: str, values: dict) -> str | None:
+    """The format with the values put in, or None when the format isn't one ``format_problem`` allows."""
+    if format_problem(fmt, values):
+        return None
+    return fmt.format(**values)
+
+
+def check_nickname_format(fmt: str) -> None:
+    problem = format_problem(fmt, PLACEHOLDERS)
+    if problem:
+        raise LinkError(f"The nickname format {problem}. Use {{character}}, {{corp_ticker}}, {{corp}}, {{alliance_ticker}} or {{alliance}}.")
 
 
 # --- syncing -------------------------------------------------------------------------------------------------------
@@ -131,18 +157,25 @@ def sync_user(user, s: DiscordSettings | None = None, mappings: list[RoleMapping
               server_mappings: dict | None = None) -> str:
     """Bring one member's roles and nickname up to date, on the main server and on the extra servers they joined from
     here. Returns "" when the main server worked, else what went wrong there (extra servers keep their own result)."""
+    return sync_user_result(user, s, mappings, server_mappings)[0]
+
+
+def sync_user_result(user, s: DiscordSettings | None = None, mappings: list[RoleMapping] | None = None,
+                     server_mappings: dict | None = None) -> tuple[str, bool]:
+    """``sync_user``, plus whether it's worth trying again soon: Discord couldn't be reached, rate limited us or had
+    an error of its own, on the main server or an extra one, so the member may still have roles they lost."""
     from . import servers
 
     s = s or DiscordSettings.load()
-    error = _sync_main(user, s, mappings)
-    servers.sync_user(user, s, server_mappings)
-    return error
+    error, again = _sync_main(user, s, mappings)
+    again_servers = servers.sync_user(user, s, server_mappings)
+    return error, again or again_servers
 
 
-def _sync_main(user, s: DiscordSettings, mappings: list[RoleMapping] | None) -> str:
+def _sync_main(user, s: DiscordSettings, mappings: list[RoleMapping] | None) -> tuple[str, bool]:
     acct = DiscordAccount.objects.filter(user=user).first()
     if acct is None or not s.configured:
-        return ""
+        return "", False
     if mappings is None:
         mappings = list(RoleMapping.objects.main())
     # Also the roles given at the last sync: their mapping may have been removed since.
@@ -151,12 +184,12 @@ def _sync_main(user, s: DiscordSettings, mappings: list[RoleMapping] | None) -> 
         member = api.member(s.bot_token, s.guild_id, acct.discord_id)
         if member is None:
             _set_status(acct, "Not on the server; press Join the server to come back", roles=[], on_server=False)
-            return acct.sync_error
+            return acct.sync_error, False
         access = has_access(user)
         if not access and s.kick_without_access:
             api.kick(s.bot_token, s.guild_id, acct.discord_id)
             _forget(acct, f"{user.display_name} was removed from the Discord server (no access any more)")
-            return ""
+            return "", False
         wanted = desired_roles(user, mappings)
         current = set(member.get("roles", []))
         changes: dict = {}
@@ -177,11 +210,11 @@ def _sync_main(user, s: DiscordSettings, mappings: list[RoleMapping] | None) -> 
                 api.modify_member(s.bot_token, s.guild_id, acct.discord_id, roles=changes["roles"])
                 warning = "Roles are up to date, but the bot can't change this member's nickname"
         _set_status(acct, warning, roles=sorted(wanted), nickname=nick or member.get("nick") or "", on_server=True)
-        return warning
+        return warning, False
     except api.DiscordError as exc:
         log.warning("Discord sync for %s failed: %s", user, exc)
         _set_status(acct, explain(exc))
-        return acct.sync_error
+        return acct.sync_error, api.worth_retrying(exc)
 
 
 def sync_all() -> dict:

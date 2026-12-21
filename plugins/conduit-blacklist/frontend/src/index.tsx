@@ -8,6 +8,7 @@ import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 
 import { Back, Check, Pencil, Plus, Search, Shield, Trash, Warning } from "./icons";
+import { fromLocal, toLocal } from "./time";
 
 // --- data -------------------------------------------------------------------------------------------------
 
@@ -283,10 +284,6 @@ function CheckTab() {
 }
 
 // --- adding and changing --------------------------------------------------------------------------------------
-
-/** `<input type="datetime-local">` value from an ISO date, and back. */
-const toLocal = (iso: string | null) => (iso ? new Date(new Date(iso).getTime() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "");
-const fromLocal = (v: string) => (v ? new Date(v).toISOString() : null);
 
 function EntryFields({ severity, reason, expires, set }: {
   severity: Severity; reason: string; expires: string;

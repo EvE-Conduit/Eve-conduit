@@ -157,6 +157,36 @@ def test_manual_fats_and_ending(people, api_client):
     assert api_client.call("post", f"/api/p/fleets/{fleet['id']}/end").status_code == 400
 
 
+def test_fleet_pages_dont_say_who_owns_an_alt(people, api_client):
+    """A member reading a fleet is told the owner of a FAT character only for mains and characters whose sheet they may
+    open; the people running the fleet see every owner. The FC's character search follows the sheet rules too."""
+    fc, pilot, alt = people["fc"], people["pilot"], people["alt"]
+    fleet = start(api_client, fc)
+    services.record(Fleet.objects.get(pk=fleet["id"]), [(alt.pk, None, None), (pilot.main_character_id, None, None)],
+                    Fat.Via.LINK, by=pilot)
+    nosy = make_user(90000004, "Nosy Member")
+    api_client.force_login(nosy)
+    rows = {r["character"]["name"]: r for r in api_client.call("get", f"/api/p/fleets/{fleet['id']}").json()["fats"]}
+    assert rows["Pilot Alt"]["member"] is None and rows["Pilot Alt"]["member_hidden"] is True
+    assert rows["Pilot One"]["member"]["name"] == "Pilot One"
+    # Someone who may read the alt's sheet (here through the corporation permission) is told.
+    nosy.user_permissions.add(Permission.objects.get(codename="view_corporation_characters"))
+    nosy.main_character.corporation = alt.corporation
+    nosy.main_character.save()
+    api_client.force_login(type(nosy).objects.get(pk=nosy.pk))
+    rows = {r["character"]["name"]: r for r in api_client.call("get", f"/api/p/fleets/{fleet['id']}").json()["fats"]}
+    assert rows["Pilot Alt"]["member"]["name"] == "Pilot One"
+    # The FC of this fleet sees them all.
+    api_client.force_login(fc)
+    rows = {r["character"]["name"]: r for r in api_client.call("get", f"/api/p/fleets/{fleet['id']}").json()["fats"]}
+    assert rows["Pilot Alt"]["member"]["name"] == "Pilot One"
+    # Searching characters to add by hand: the owner only of a main, unless the FC may read the sheet.
+    other = make_user(90000005, "Other Pilot")
+    Character.objects.create(id=90000006, name="Other Secret", owner_hash="os", user=other)
+    hits = {h["name"]: h["member"] for h in api_client.call("get", f"/api/p/fleets/{fleet['id']}/candidates?q=other").json()}
+    assert hits == {"Other Pilot": "Other Pilot", "Other Secret": None}
+
+
 def test_attendance_and_the_group_rule(people, api_client):
     cta = next(t for t in services.fleet_types() if t.name == "CTA")
     roam = next(t for t in services.fleet_types() if t.name == "Roam")

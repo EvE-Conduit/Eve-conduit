@@ -475,3 +475,39 @@ def test_editing_and_validation(site, api_client):
     assert d["name"] == "Yule" and d["organiser"]["notes"] == ""
     assert ok(api_client.call("delete", f"{BASE}/events/{e['id']}")) == {"ok": True}
     assert AuditEvent.objects.filter(action="secretsanta.delete").exists()
+
+
+def test_an_organiser_who_takes_part_cant_find_their_santa_from_the_times(db, corp, api_client):
+    """The organiser's progress table says only whether each gift was sent. With the exact time, an organiser who also
+    takes part matched it to their own gift's and knew their santa without the audited reveal."""
+    sync_installed()
+    set_enabled("secretsanta", True)
+    member = State.objects.create(name="Member", priority=10)
+    people = []
+    for i, name in enumerate(["Alice", "Bob", "Carol", "Dan", "Eve"]):
+        u = make_user(91000001 + i, f"{name} Main", corporation=corp)
+        u.state = member
+        u.save()
+        people.append(u)
+    alice = people[0]
+    alice.user_permissions.add(Permission.objects.get(codename="organise_events"))
+    now = timezone.now()
+    api_client.force_login(alice)
+    e = api_client.call("post", f"{BASE}/events", {"name": "Gifts", "signup_closes_at": (now + timedelta(days=3)).isoformat(),
+                                                   "gift_deadline": (now + timedelta(days=20)).isoformat()}).json()
+    for u in people:
+        api_client.force_login(u)
+        assert api_client.call("put", f"{BASE}/events/{e['id']}/me", {"wishlist": "x"}).status_code == 200
+    SantaEvent.objects.filter(pk=e["id"]).update(signup_closes_at=timezone.now() - timedelta(minutes=1))
+    api_client.force_login(alice)
+    assert api_client.call("post", f"{BASE}/events/{e['id']}/draw").status_code == 200
+    assert api_client.call("post", f"{BASE}/events/{e['id']}/publish").status_code == 200
+    for u in people:
+        api_client.force_login(u)
+        assert api_client.call("post", f"{BASE}/events/{e['id']}/sent", {"note": ""}).status_code == 200
+    api_client.force_login(alice)
+    d = api_client.call("get", f"{BASE}/events/{e['id']}").json()
+    assert d["me"]["my_gift"]["sent_at"]  # her own gift's progress is still shown to her
+    rows = d["organiser"]["participants"]
+    assert all(r["sent"] is True and "sent_at" not in r for r in rows)
+    assert d["me"]["my_gift"]["sent_at"] not in json.dumps(d["organiser"])

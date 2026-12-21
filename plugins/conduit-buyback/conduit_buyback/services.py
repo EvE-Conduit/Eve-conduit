@@ -98,9 +98,21 @@ def new_tracking_number(program: Program, settings: BuybackSettings | None = Non
     return (prefix_for(program, settings) + "".join(secrets.choice(TRACKING_ALPHABET) for _ in range(10))).lower()
 
 
-def quote(program: Program, text: str, user=None, public: bool = False) -> dict:
+def count_use(key: str, window: int) -> int:
+    """Adds one to a counter kept in the cache for ``window`` seconds from its first use; returns the new count."""
+    from django.core.cache import cache
+
+    cache.add(key, 0, timeout=window)
+    try:
+        return cache.incr(key)
+    except ValueError:  # expired between add and incr
+        cache.set(key, 1, timeout=window)
+        return 1
+
+
+def quote(program: Program, text: str, user=None, public: bool = False, store: bool = True) -> dict:
     """Value a paste. A tracking number is made when anything is bought (and, with ``reject_disallowed``, when
-    everything is)."""
+    everything is). Without ``store`` it's a price check only: nothing is kept and there is no tracking number."""
     if not program.active:
         raise BuybackError("This program is closed", 409)
     if program.owner is None:
@@ -109,7 +121,7 @@ def quote(program: Program, text: str, user=None, public: bool = False) -> dict:
         raise BuybackError(f"That's more than {pricing.PUBLIC_MAX_LINES} lines; quote them in parts")
     pasted = pricing.parse(text)
     if not pasted:
-        raise BuybackError("Paste the items you want to sell, one per line")
+        raise BuybackError("Paste the items you want to sell, one per line (with how many of each)")
     s = BuybackSettings.load()
     # Visitors without an account never make the server ask ESI or a price site while they wait: stored prices and
     # history only, the rest is fetched in the background and those lines go to a manager.
@@ -122,6 +134,9 @@ def quote(program: Program, text: str, user=None, public: bool = False) -> dict:
         out["blocked"] = "This program only takes a contract when it buys every item in it. Remove the items it doesn't buy."
     if not result.accepted or blocked:
         return {**out, "quote": None}
+    if not store:
+        return {**out, "quote": None, "blocked": "The prices above are right, but tracking numbers are paused for a few minutes "
+                                               "because many people are using the calculator. Try again shortly to get one."}
     for _ in range(5):
         try:
             q = Quote.objects.create(

@@ -111,7 +111,7 @@ export function LeavePage() {
             <Field label="Reason (optional)" hint="HR sees this.">
               <Textarea rows={3} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Moving house, back in two weeks" />
             </Field>
-            <p className="text-xs text-subtle">Up to {data.max_leave_days} days at a time.</p>
+            <p className="text-xs text-subtle">Up to {data.max_leave_days} days in a row (leaves back to back count together).</p>
             <Button variant="primary" loading={post.isPending} disabled={!start || !end} onClick={() => post.mutate()}>
               {!post.isPending && <Plus />} Post leave
             </Button>

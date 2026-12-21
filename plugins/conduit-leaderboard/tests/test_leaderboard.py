@@ -135,7 +135,7 @@ def test_board_and_overview_through_the_api(pilots, last_month, api_client):
     api_client.force_login(two)
     data = api_client.call("get", f"/api/p/leaderboard/board/kills?period={last_month:%Y-%m}").json()
     assert data["participants"] == 2 and data["me"]["rank"] == 2 and data["entries"][0]["name"] == "Pilot One"
-    assert data["entries"][0]["characters"]  # show_characters is on by default
+    assert data["entries"][0]["characters"] == []  # show_characters is off by default
     over = api_client.call("get", f"/api/p/leaderboard/overview?period={last_month:%Y-%m}").json()
     kills = next(b for b in over["boards"] if b["category"]["key"] == "kills")
     assert [p["name"] for p in kills["podium"]] == ["Pilot One", "Pilot Two"] and kills["me"]["rank"] == 2
@@ -143,6 +143,23 @@ def test_board_and_overview_through_the_api(pilots, last_month, api_client):
     assert api_client.call("get", "/api/p/leaderboard/board/nope").status_code == 404
     me = api_client.call("get", "/api/p/leaderboard/me").json()
     assert me["medals"] == {"gold": 0, "silver": 0, "bronze": 0} and len(me["ranks"]) == 7
+
+
+def test_shown_characters_are_mains_and_sheets_the_viewer_may_open(pilots, last_month, api_client):
+    """With characters on, a member sees another member's main, but an alt only if they may open its sheet: the board
+    mustn't say who owns which alt."""
+    one, two = pilots
+    s = LeaderboardSettings.load()
+    s.show_characters = True
+    s.save()
+    api_client.force_login(two)
+    data = api_client.call("get", f"/api/p/leaderboard/board/kills?period={last_month:%Y-%m}").json()
+    assert [c["name"] for c in data["entries"][0]["characters"]] == ["Pilot One"]
+    assert {c["name"] for c in data["me"]["characters"]} == {"Pilot Two"}
+    two.user_permissions.add(Permission.objects.get(codename="view_corporation_characters"))
+    api_client.force_login(type(two).objects.get(pk=two.pk))
+    data = api_client.call("get", f"/api/p/leaderboard/board/kills?period={last_month:%Y-%m}").json()
+    assert {c["name"] for c in data["entries"][0]["characters"]} == {"Pilot One", "One Alt"}
 
 
 def test_hiding_yourself(pilots, last_month, api_client):

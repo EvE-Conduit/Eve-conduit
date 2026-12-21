@@ -222,7 +222,7 @@ def test_real_referral_and_project_delivery_pay_points(setup, django_capture_on_
 
     ItemType.objects.create(id=24702, group_id=419, name="Hurricane", published=True)
     project = projects_services.save_project(None, {"name": "Canes", "notify": False}, officer)
-    item = projects_services.add_item(project, 24702, 4, points_per_unit=10)
+    item = projects_services.add_item(project, 24702, 4, points_per_unit=10, by=officer)
     c = projects_services.claim(item, member, 3)
     projects_services.deliver(c, member)
     with django_capture_on_commit_callbacks(execute=True):
@@ -280,3 +280,42 @@ def test_saving_an_item_doesnt_undo_orders_placed_meanwhile(setup, api_client):
     # Without stock_was (older pages), and to or from unlimited, the number is taken as it is.
     assert api_client.call("put", f"/api/p/store/items/{item.pk}", {"name": "Ferox", "price": 40, "stock": 10}).json()["stock"] == 10
     assert api_client.call("put", f"/api/p/store/items/{item.pk}", {"name": "Ferox", "price": 40, "stock": None, "stock_was": 10}).json()["stock"] is None
+
+
+def test_points_from_industry_projects_are_capped_each_month(setup, django_capture_on_commit_callbacks, api_client):
+    """Projects managers set what a delivery pays, so the store caps what one member gets from projects in a month, and
+    shows those payments with the points given by hand."""
+    from datetime import timedelta
+
+    from conduit.audit.models import AuditEvent
+
+    officer, member, _ = setup
+    s = StoreSettings.load()
+    assert s.projects_monthly_cap == 100_000  # on by default
+    s.projects_monthly_cap = 1500
+    s.save()
+    confirmer = make_user(90000130, "Project Boss")
+    for cid in (1, 2, 3):
+        emit(django_capture_on_commit_callbacks, "projects.contribution_delivered", user_id=member.pk, points=1000,
+             contribution_id=cid, project="Hurricanes", confirmed_by_id=confirmer.pk)
+    assert services.balance(member) == 1500  # 1000, then the 500 left, then nothing
+    paid = list(PointEntry.objects.filter(source="projects").order_by("id").values_list("points", flat=True))
+    assert paid == [1000, 500]
+    assert AuditEvent.objects.filter(action="store.projects_capped").count() == 2
+    assert Notification.objects.filter(user=member, title="No store points for this delivery").exists()
+    # Last month's points don't count against this month.
+    PointEntry.objects.filter(source="projects").update(created_at=services.month_start() - timedelta(seconds=1))
+    emit(django_capture_on_commit_callbacks, "projects.contribution_delivered", user_id=member.pk, points=1000,
+         contribution_id=4, project="Hurricanes", confirmed_by_id=confirmer.pk)
+    assert services.balance(member) == 2500
+    # The manage page lists them with who confirmed them.
+    api_client.force_login(officer)
+    awards = api_client.call("get", "/api/p/store/manage").json()["awards"]
+    assert {a["source"] for a in awards} == {"projects"} and awards[0]["by"] == "Project Boss"
+    # Store managers set the cap; 0 is no limit.
+    saved = api_client.call("put", "/api/p/store/settings", {"projects_monthly_cap": 0}).json()
+    assert saved["projects_monthly_cap"] == 0
+    emit(django_capture_on_commit_callbacks, "projects.contribution_delivered", user_id=member.pk, points=1_000_000,
+         contribution_id=5, project="Hurricanes")
+    assert services.balance(member) == 1_002_500
+    assert api_client.call("put", "/api/p/store/settings", {"projects_monthly_cap": -1}).status_code == 400

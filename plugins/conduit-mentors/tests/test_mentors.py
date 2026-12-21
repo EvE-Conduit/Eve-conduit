@@ -365,6 +365,26 @@ def test_group_rules_and_search(people, api_client):
     assert not any(g["key"] == "mentors" for g in hits)
 
 
+def test_search_does_not_say_who_owns_an_alt(people, api_client):
+    """The mentorship page hides a mentee's alts from program managers, so the search mustn't match them either;
+    a mentor still finds their own active mentee by any character."""
+    from conduit.accounts.models import Character
+
+    newbro, mentor, manager = people["newbro"], people["mentor"], people["manager"]
+    Character.objects.create(id=90000021, name="Hidden Hauler Alt", owner_hash="h-hh", user=newbro)
+    m = services.request_mentor(newbro)
+
+    def hits(user, q):
+        groups = login(api_client, user).call("get", f"/api/search?q={q}").json()["groups"]
+        return [h["title"] for g in groups if g and g["key"] == "mentors" for h in g["hits"]]
+
+    assert hits(manager, "Hidden%20Hauler") == []
+    assert hits(manager, "New%20Bro") == ["New Bro"]
+    services.assign(m, mentor, mentor)
+    assert hits(mentor, "Hidden%20Hauler") == ["New Bro"]
+    assert hits(manager, "Hidden%20Hauler") == []
+
+
 def test_alerts_can_ping_discord():
     assert bus.EVENT_TYPES["mentors.requested"].alert and bus.EVENT_TYPES["mentors.requested"].manage == "mentors.manage_program"
     assert not bus.EVENT_TYPES["mentors.assigned"].alert

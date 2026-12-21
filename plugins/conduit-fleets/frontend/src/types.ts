@@ -34,6 +34,8 @@ export interface FatRow {
   round: number;
   character: { id: number; name: string; portrait: string };
   member: { id: number; name: string } | null;
+  /** Registered, but the viewer isn't told whose character it is. */
+  member_hidden?: boolean;
   ship: { id: number; name: string | null; icon: string } | null;
   system: string | null;
   via: "esi" | "link" | "manual";

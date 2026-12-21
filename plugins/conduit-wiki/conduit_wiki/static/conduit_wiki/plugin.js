@@ -3,7 +3,7 @@ import { Link as O, useLocation as k, useNavigate as A, useParams as j, useSearc
 import { useMutation as te, useQuery as M, useQueryClient as ne } from "@tanstack/react-query";
 import { Fragment as N, useEffect as P, useMemo as F, useRef as re, useState as I } from "react";
 import { Fragment as L, jsx as R, jsxs as z } from "react/jsx-runtime";
-//#region src/icons.tsx
+// src/icons.tsx
 function B({ children: e, className: t = "size-4" }) {
 	return /* @__PURE__ */ R("svg", {
 		viewBox: "0 0 24 24",
@@ -86,10 +86,10 @@ var V = (e) => /* @__PURE__ */ z(B, {
 		/* @__PURE__ */ R("path", { d: "M16 13H8" }),
 		/* @__PURE__ */ R("path", { d: "M16 17H8" })
 	]
-}), fe = (e) => /* @__PURE__ */ z(B, {
+}), et = (e) => /* @__PURE__ */ z(B, {
 	...e,
 	children: [/* @__PURE__ */ R("path", { d: "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" }), /* @__PURE__ */ R("path", { d: "M3 3v5h5" })]
-}), pe = (e) => /* @__PURE__ */ z(B, {
+}), tt = (e) => /* @__PURE__ */ z(B, {
 	...e,
 	children: [
 		/* @__PURE__ */ R("path", { d: "M3 12h.01" }),
@@ -99,7 +99,7 @@ var V = (e) => /* @__PURE__ */ z(B, {
 		/* @__PURE__ */ R("path", { d: "M8 18h13" }),
 		/* @__PURE__ */ R("path", { d: "M8 6h13" })
 	]
-}), me = (e) => /* @__PURE__ */ z(B, {
+}), nt = (e) => /* @__PURE__ */ z(B, {
 	...e,
 	children: [
 		/* @__PURE__ */ R("circle", {
@@ -118,21 +118,24 @@ var V = (e) => /* @__PURE__ */ z(B, {
 			r: "1"
 		})
 	]
-}), he = /(!\[[^\]\n]{0,200}\]\([^)\s]{1,2000}\)|\[\[[^\]\n]{1,300}\]\]|\*\*[^*\n]{1,500}\*\*|\*[^*\s][^*\n]{0,500}\*|_[^_\s][^_\n]{0,500}_|~~[^~\n]{1,500}~~|`[^`\n]{1,500}`|\[[^\]\n]{1,200}\]\([^)\s]{1,2000}\))/g;
+}), rt = /(!\[[^\]\n]{0,200}\]\([^)\s]{1,2000}\)|\[\[[^\]\n]{1,300}\]\]|\*\*[^*\n]{1,500}\*\*|\*[^*\s][^*\n]{0,500}\*|_[^_\s][^_\n]{0,500}_|~~[^~\n]{1,500}~~|`[^`\n]{1,500}`|\[[^\]\n]{1,200}\]\([^)\s]{1,2000}\))/g;
 function G(e) {
 	return e.normalize("NFKD").replace(/[^\x00-\x7f]/g, "").toLowerCase().replace(/[^\w\s-]/g, "").replace(/[-\s]+/g, "-").replace(/^[-_]+|[-_]+$/g, "");
 }
-function ge(e) {
+function it(e) {
 	return e.startsWith("https://") || e.startsWith("/") && !e.startsWith("//") && !e.includes("\\") || e.startsWith("#") ? e : null;
 }
-function _e(e) {
+var at = /^\/api\/core\/images\/[0-9a-f]{32}$/;
+function ot(e) {
+	if (at.test(e)) return e;
 	try {
-		return new URL(e).origin === window.location.origin;
+		let t = new URL(e);
+		return t.origin === window.location.origin && at.test(t.pathname) && !t.search && !t.hash ? t.pathname : null;
 	} catch {
-		return !1;
+		return null;
 	}
 }
-function ve(e) {
+function st(e) {
 	let t = [], n = /* @__PURE__ */ new Map(), r = !1;
 	for (let i of e.replace(/\r\n/g, "\n").split("\n")) {
 		if (/^\s*```/.test(i)) {
@@ -142,7 +145,7 @@ function ve(e) {
 		if (r) continue;
 		let e = i.match(/^(#{1,4})\s+(.+?)\s*#*\s*$/);
 		if (!e) continue;
-		let a = ye(e[2]), o = G(a) || "section", s = n.get(o) ?? 0;
+		let a = ct(e[2]), o = G(a) || "section", s = n.get(o) ?? 0;
 		n.set(o, s + 1), s && (o = `${o}-${s + 1}`), t.push({
 			level: e[1].length,
 			text: a,
@@ -151,30 +154,32 @@ function ve(e) {
 	}
 	return t;
 }
-function ye(e) {
+function ct(e) {
 	return e.replace(/!\[([^\]\n]{0,200})\]\([^)\s]{1,2000}\)/g, "$1").replace(/\[\[([^\]|\n]{1,200})(?:\|([^\]\n]{1,200}))?\]\]/g, (e, t, n) => n ?? t).replace(/\[([^\]\n]{1,200})\]\([^)\s]{1,2000}\)/g, "$1").replace(/[*_`~]+/g, "").trim();
 }
 function K(e, t, n) {
 	let r = [], i = 0, a = 0;
-	for (let o of e.matchAll(he)) {
+	for (let o of e.matchAll(rt)) {
 		let s = o[0], c = o.index ?? 0;
 		c > i && r.push(e.slice(i, c));
 		let l = `${t}-${a++}`;
 		if (s.startsWith("![")) {
-			let [, e, t] = s.match(/^!\[([^\]]*)\]\(([^)\s]+)\)$/) ?? [], n = t && t.startsWith("https://") ? t : null;
-			n && !_e(n) ? r.push(/* @__PURE__ */ R("a", {
-				href: n,
-				target: "_blank",
-				rel: "noreferrer",
-				className: "text-accent-ink underline underline-offset-4 hover:no-underline",
-				children: e || "Image"
-			}, l)) : r.push(n ? /* @__PURE__ */ R("img", {
+			let [, e, t] = s.match(/^!\[([^\]]*)\]\(([^)\s]+)\)$/) ?? [], n = t ? ot(t) : null, i = t && !n ? it(t) : null;
+			n ? r.push(/* @__PURE__ */ R("img", {
 				src: n,
 				alt: e ?? "",
 				loading: "lazy",
 				referrerPolicy: "no-referrer",
 				className: "my-2 max-h-[480px] max-w-full border border-border"
-			}, l) : e);
+			}, l)) : i ? r.push(/* @__PURE__ */ R("a", {
+				href: i,
+				className: "text-accent-ink underline underline-offset-4 hover:no-underline",
+				...i.startsWith("https://") ? {
+					target: "_blank",
+					rel: "noreferrer"
+				} : {},
+				children: e || "Image"
+			}, l)) : r.push(e);
 		} else if (s.startsWith("[[")) {
 			let [, e, t] = s.match(/^\[\[([^\]|]+)(?:\|([^\]]+))?\]\]$/) ?? [], i = e ? G(e.trim()) : "";
 			r.push(i ? /* @__PURE__ */ R(O, {
@@ -195,7 +200,7 @@ function K(e, t, n) {
 			children: s.slice(1, -1)
 		}, l));
 		else if (s.startsWith("[")) {
-			let [, e, t] = s.match(/^\[([^\]]+)\]\(([^)\s]+)\)$/) ?? [], n = t ? ge(t) : null;
+			let [, e, t] = s.match(/^\[([^\]]+)\]\(([^)\s]+)\)$/) ?? [], n = t ? it(t) : null;
 			r.push(n ? /* @__PURE__ */ R("a", {
 				href: n,
 				className: "text-accent-ink underline underline-offset-4 hover:no-underline",
@@ -210,11 +215,11 @@ function K(e, t, n) {
 	}
 	return i < e.length && r.push(e.slice(i)), r;
 }
-function be(e, t, n) {
+function lt(e, t, n) {
 	return e.split("\n").map((e, r) => /* @__PURE__ */ z(N, { children: [r > 0 && /* @__PURE__ */ R("br", {}), K(e, `${t}-l${r}`, n)] }, `${t}-l${r}`));
 }
-var q = /^(\s*)([-*]|\d+[.)])\s+(.*)$/, xe = /^\[([ xX])\]\s+(.*)$/;
-function Se(e) {
+var q = /^(\s*)([-*]|\d+[.)])\s+(.*)$/, ut = /^\[([ xX])\]\s+(.*)$/;
+function dt(e) {
 	let t = {
 		text: "",
 		ordered: !1,
@@ -227,7 +232,8 @@ function Se(e) {
 		let e = t.match(q);
 		if (!e) {
 			let e = n[n.length - 1].item;
-			e.text += `\n${t.trim()}`;
+			e.text += `
+${t.trim()}`;
 			continue;
 		}
 		let r = e[1].replace(/\t/g, "  ").length, i = {
@@ -243,12 +249,12 @@ function Se(e) {
 	}
 	return t.children;
 }
-function Ce(e, t, n) {
+function en(e, t, n) {
 	let r = e[0]?.ordered;
 	return /* @__PURE__ */ R(r ? "ol" : "ul", {
 		className: `${r ? "list-decimal" : "list-disc"} space-y-1 pl-5`,
 		children: e.map((e, r) => {
-			let i = e.text.match(xe);
+			let i = e.text.match(ut);
 			return /* @__PURE__ */ z("li", {
 				className: i ? "list-none -ml-5 flex items-start gap-2" : void 0,
 				children: [i ? /* @__PURE__ */ z(L, { children: [/* @__PURE__ */ R("input", {
@@ -258,32 +264,32 @@ function Ce(e, t, n) {
 					tabIndex: -1,
 					className: "mt-1 size-3.5 shrink-0 accent-[var(--site-accent)]",
 					"aria-label": i[1] === " " ? "Not done" : "Done"
-				}), /* @__PURE__ */ R("span", { children: be(i[2], `${t}-${r}`, n) })] }) : be(e.text, `${t}-${r}`, n), e.children.length > 0 && /* @__PURE__ */ R("div", {
+				}), /* @__PURE__ */ R("span", { children: lt(i[2], `${t}-${r}`, n) })] }) : lt(e.text, `${t}-${r}`, n), e.children.length > 0 && /* @__PURE__ */ R("div", {
 					className: "mt-1",
-					children: Ce(e.children, `${t}-${r}-c`, n)
+					children: en(e.children, `${t}-${r}-c`, n)
 				})]
 			}, r);
 		})
 	}, t);
 }
-function we(e) {
+function tn(e) {
 	return e.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map((e) => e.trim());
 }
-function Te(e, t, n) {
-	let [r, , ...i] = e, a = we(e[1]).map((e) => e.startsWith(":") && e.endsWith(":") ? "center" : e.endsWith(":") ? "right" : "left"), o = (e) => a[e] === "center" ? "text-center" : a[e] === "right" ? "text-right" : "text-left";
+function nn(e, t, n) {
+	let [r, , ...i] = e, a = tn(e[1]).map((e) => e.startsWith(":") && e.endsWith(":") ? "center" : e.endsWith(":") ? "right" : "left"), o = (e) => a[e] === "center" ? "text-center" : a[e] === "right" ? "text-right" : "text-left";
 	return /* @__PURE__ */ R("div", {
 		className: "overflow-x-auto border border-border",
 		children: /* @__PURE__ */ z("table", {
 			className: "w-full text-sm",
 			children: [/* @__PURE__ */ R("thead", {
 				className: "bg-surface-2",
-				children: /* @__PURE__ */ R("tr", { children: we(r).map((e, r) => /* @__PURE__ */ R("th", {
+				children: /* @__PURE__ */ R("tr", { children: tn(r).map((e, r) => /* @__PURE__ */ R("th", {
 					className: `px-3 py-2 text-xs font-semibold uppercase tracking-[0.1em] text-muted ${o(r)}`,
 					children: K(e, `${t}-h${r}`, n)
 				}, r)) })
 			}), /* @__PURE__ */ R("tbody", {
 				className: "divide-y divide-border",
-				children: i.map((e, r) => /* @__PURE__ */ R("tr", { children: we(e).map((e, i) => /* @__PURE__ */ R("td", {
+				children: i.map((e, r) => /* @__PURE__ */ R("tr", { children: tn(e).map((e, i) => /* @__PURE__ */ R("td", {
 					className: `px-3 py-2 align-top ${o(i)}`,
 					children: K(e, `${t}-r${r}c${i}`, n)
 				}, i)) }, r))
@@ -291,13 +297,13 @@ function Te(e, t, n) {
 		})
 	}, t);
 }
-var Ee = {
+var rn = {
 	1: "text-2xl font-semibold",
 	2: "text-xl font-semibold mt-8 first:mt-0",
 	3: "text-base font-semibold mt-6 first:mt-0",
 	4: "text-sm font-semibold uppercase tracking-[0.12em] mt-4 first:mt-0"
 };
-function De({ text: e, ctx: t }) {
+function an({ text: e, ctx: t }) {
 	let n = e.replace(/\r\n/g, "\n").split("\n"), r = [], i = 0, a = 0, o = () => `b${a++}`;
 	for (; i < n.length;) {
 		let e = n[i];
@@ -318,12 +324,12 @@ function De({ text: e, ctx: t }) {
 		}
 		let s = e.match(/^(#{1,4})\s+(.+?)\s*#*\s*$/);
 		if (s) {
-			let e = s[1].length, n = G(ye(s[2])) || "section", a = t.ids.get(n) ?? 0;
+			let e = s[1].length, n = G(ct(s[2])) || "section", a = t.ids.get(n) ?? 0;
 			t.ids.set(n, a + 1), a && (n = `${n}-${a + 1}`);
 			let c = `h${Math.min(e + 1, 6)}`;
 			r.push(/* @__PURE__ */ R(c, {
 				id: n,
-				className: `group scroll-mt-24 text-text ${Ee[e]}`,
+				className: `group scroll-mt-24 text-text ${rn[e]}`,
 				children: /* @__PURE__ */ R("a", {
 					href: `#${n}`,
 					className: "no-underline",
@@ -339,7 +345,7 @@ function De({ text: e, ctx: t }) {
 		if (e.trim().startsWith("|") && i + 1 < n.length && /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$/.test(n[i + 1])) {
 			let a = [e, n[i + 1]];
 			for (i += 2; i < n.length && n[i].trim().startsWith("|");) a.push(n[i++]);
-			r.push(Te(a, o(), t));
+			r.push(nn(a, o(), t));
 			continue;
 		}
 		if (e.startsWith(">")) {
@@ -347,7 +353,7 @@ function De({ text: e, ctx: t }) {
 			for (; i < n.length && n[i].startsWith(">");) e.push(n[i++].replace(/^>\s?/, ""));
 			r.push(/* @__PURE__ */ R("blockquote", {
 				className: "border-l-2 border-accent/50 pl-4 text-muted",
-				children: /* @__PURE__ */ R(De, {
+				children: /* @__PURE__ */ R(an, {
 					text: e.join("\n"),
 					ctx: t
 				})
@@ -357,33 +363,31 @@ function De({ text: e, ctx: t }) {
 		if (q.test(e)) {
 			let e = [];
 			for (; i < n.length && n[i].trim() && (q.test(n[i]) || /^\s{2,}/.test(n[i]));) e.push(n[i++]);
-			r.push(Ce(Se(e), o(), t));
+			r.push(en(dt(e), o(), t));
 			continue;
 		}
 		let c = [];
 		for (; i < n.length && n[i].trim() && !/^(#{1,4}\s|\s*```|>|\s*\|)/.test(n[i]) && !q.test(n[i]);) c.push(n[i++]);
-		c.length === 0 && (c.push(e), i++), r.push(/* @__PURE__ */ R("p", { children: be(c.join("\n"), o(), t) }, o()));
+		c.length === 0 && (c.push(e), i++), r.push(/* @__PURE__ */ R("p", { children: lt(c.join("\n"), o(), t) }, o()));
 	}
 	return /* @__PURE__ */ R(L, { children: r });
 }
-function Oe({ text: e, linkBase: t, className: n = "" }) {
+function on({ text: e, linkBase: t, className: n = "" }) {
 	let r = {
 		linkBase: t,
 		ids: /* @__PURE__ */ new Map()
 	};
 	return /* @__PURE__ */ R("div", {
 		className: `space-y-4 text-[15px] leading-relaxed text-muted [&_p]:text-muted ${n}`,
-		children: /* @__PURE__ */ R(De, {
+		children: /* @__PURE__ */ R(an, {
 			text: e,
 			ctx: r
 		})
 	});
 }
-//#endregion
-//#region src/types.ts
-var J = "/api/p/wiki", ke = "/api/public/p/wiki", Y = "/p/wiki", X = "/public/p/wiki";
-//#endregion
-//#region src/shell.tsx
+// src/types.ts
+var J = "/api/p/wiki", sn = "/api/public/p/wiki", Y = "/p/wiki", X = "/public/p/wiki";
+// src/shell.tsx
 function Z() {
 	return M({
 		queryKey: ["wiki", "overview"],
@@ -391,27 +395,27 @@ function Z() {
 		staleTime: 3e4
 	});
 }
-function Ae(e, t = 0, n = []) {
+function cn(e, t = 0, n = []) {
 	for (let r of e) n.push({
 		node: r,
 		depth: t
-	}), r.children?.length && Ae(r.children, t + 1, n);
+	}), r.children?.length && cn(r.children, t + 1, n);
 	return n;
 }
-function je(e, t, n = []) {
+function ln(e, t, n = []) {
 	for (let r of e) {
 		let e = [...n, r.id];
 		if (r.slug === t) return e;
-		let i = r.children?.length ? je(r.children, t, e) : null;
+		let i = r.children?.length ? ln(r.children, t, e) : null;
 		if (i) return i;
 	}
 	return null;
 }
-function Me(e, t) {
-	return e.title.toLowerCase().includes(t) || (e.children ?? []).some((e) => Me(e, t));
+function un(e, t) {
+	return e.title.toLowerCase().includes(t) || (e.children ?? []).some((e) => un(e, t));
 }
-function Ne({ node: e, depth: t, current: n, open: r, toggle: i, filter: a, linkBase: o }) {
-	let s = (e.children ?? []).filter((e) => !a || Me(e, a)), c = !!a || r.has(e.id), l = e.slug === n;
+function dn({ node: e, depth: t, current: n, open: r, toggle: i, filter: a, linkBase: o }) {
+	let s = (e.children ?? []).filter((e) => !a || un(e, a)), c = !!a || r.has(e.id), l = e.slug === n;
 	return /* @__PURE__ */ z("li", { children: [/* @__PURE__ */ z("div", {
 		className: C("group flex items-center gap-1", l && "bg-accent-soft"),
 		style: { paddingLeft: t * 12 },
@@ -438,7 +442,7 @@ function Ne({ node: e, depth: t, current: n, open: r, toggle: i, filter: a, link
 				e.public && /* @__PURE__ */ R(ue, { className: "size-3 shrink-0 text-subtle" })
 			]
 		})]
-	}), s.length > 0 && c && /* @__PURE__ */ R("ul", { children: s.map((e) => /* @__PURE__ */ R(Ne, {
+	}), s.length > 0 && c && /* @__PURE__ */ R("ul", { children: s.map((e) => /* @__PURE__ */ R(dn, {
 		node: e,
 		depth: t + 1,
 		current: n,
@@ -448,17 +452,17 @@ function Ne({ node: e, depth: t, current: n, open: r, toggle: i, filter: a, link
 		linkBase: o
 	}, e.id)) })] });
 }
-function Pe({ nodes: e, current: t, linkBase: n, canEdit: r }) {
+function er({ nodes: e, current: t, linkBase: n, canEdit: r }) {
 	let [i, a] = I(""), [o, s] = I(() => /* @__PURE__ */ new Set());
 	P(() => {
 		if (!t) return;
-		let n = je(e, t);
+		let n = ln(e, t);
 		n && s((e) => /* @__PURE__ */ new Set([...e, ...n]));
 	}, [e, t]);
 	let c = (e) => s((t) => {
 		let n = new Set(t);
 		return n.has(e) ? n.delete(e) : n.add(e), n;
-	}), l = i.trim().toLowerCase(), u = l ? e.filter((e) => Me(e, l)) : e;
+	}), l = i.trim().toLowerCase(), u = l ? e.filter((e) => un(e, l)) : e;
 	return /* @__PURE__ */ z("nav", {
 		"aria-label": "Wiki pages",
 		className: "space-y-2",
@@ -472,7 +476,7 @@ function Pe({ nodes: e, current: t, linkBase: n, canEdit: r }) {
 			u.length === 0 ? /* @__PURE__ */ R("p", {
 				className: "px-2 py-1 text-xs text-subtle",
 				children: l ? "No page with that name." : "No pages yet."
-			}) : /* @__PURE__ */ R("ul", { children: u.map((e) => /* @__PURE__ */ R(Ne, {
+			}) : /* @__PURE__ */ R("ul", { children: u.map((e) => /* @__PURE__ */ R(dn, {
 				node: e,
 				depth: 0,
 				current: t,
@@ -505,7 +509,7 @@ function Q({ current: e, tree: t, loading: n, canEdit: r, linkBase: i = Y, aside
 					className: "flex w-full items-center gap-2 border border-border px-3 py-2 text-sm text-muted lg:hidden",
 					"aria-expanded": c,
 					children: [
-						/* @__PURE__ */ R(pe, {}),
+						/* @__PURE__ */ R(tt, {}),
 						" Pages ",
 						R(c ? se : W, { className: "ml-auto" })
 					]
@@ -522,7 +526,7 @@ function Q({ current: e, tree: t, loading: n, canEdit: r, linkBase: i = Y, aside
 							2,
 							3
 						].map((e) => /* @__PURE__ */ R(v, { className: "h-6" }, e))
-					}) : /* @__PURE__ */ R(Pe, {
+					}) : /* @__PURE__ */ R(er, {
 						nodes: t,
 						current: e,
 						linkBase: i,
@@ -541,8 +545,8 @@ function Q({ current: e, tree: t, loading: n, canEdit: r, linkBase: i = Y, aside
 		]
 	});
 }
-function Fe({ body: e }) {
-	let t = F(() => ve(e).filter((e) => e.level <= 3), [e]), [n, r] = I(null);
+function tr({ body: e }) {
+	let t = F(() => st(e).filter((e) => e.level <= 3), [e]), [n, r] = I(null);
 	return P(() => {
 		if (t.length === 0) return;
 		let e = t.map((e) => document.getElementById(e.id)).filter((e) => !!e), n = new IntersectionObserver((e) => {
@@ -550,12 +554,12 @@ function Fe({ body: e }) {
 			t[0] && r(t[0].target.id);
 		}, { rootMargin: "-80px 0px -70% 0px" });
 		return e.forEach((e) => n.observe(e)), () => n.disconnect();
-	}, [t]), t.length < 2 ? null : /* @__PURE__ */ R(Ie, {
+	}, [t]), t.length < 2 ? null : /* @__PURE__ */ R(nr, {
 		items: t,
 		active: n
 	});
 }
-function Ie({ items: e, active: t }) {
+function nr({ items: e, active: t }) {
 	let n = Math.min(...e.map((e) => e.level));
 	return /* @__PURE__ */ z("nav", {
 		"aria-label": "On this page",
@@ -576,12 +580,11 @@ function Ie({ items: e, active: t }) {
 		})]
 	});
 }
-function Le({ node: e, className: t }) {
+function rr({ node: e, className: t }) {
 	return e.children?.length ? /* @__PURE__ */ R(V, { className: t }) : /* @__PURE__ */ R(de, { className: t });
 }
-//#endregion
-//#region src/pages.tsx
-function Re(t) {
+// src/pages.tsx
+function ir(t) {
 	return M({
 		queryKey: [
 			"wiki",
@@ -593,25 +596,7 @@ function Re(t) {
 		retry: (t, n) => !(n instanceof e && n.status === 404) && t < 2
 	});
 }
-function ze() {
-	let { data: e, isLoading: t } = Z();
-	return /* @__PURE__ */ R(Q, {
-		current: "home",
-		tree: e?.tree,
-		loading: t,
-		canEdit: e?.can_edit,
-		aside: e?.home ? /* @__PURE__ */ R(Fe, { body: e.home.body }) : null,
-		children: t || !e ? /* @__PURE__ */ R(v, { className: "h-64" }) : e.home ? /* @__PURE__ */ R($, {
-			page: e.home,
-			canManage: e.can_manage
-		}) : /* @__PURE__ */ R(Be, {
-			recent: e.recent,
-			count: e.count,
-			canEdit: e.can_edit
-		})
-	});
-}
-function Be({ recent: e, count: t, canEdit: n }) {
+function ar({ recent: e, count: t, canEdit: n }) {
 	return /* @__PURE__ */ z(L, { children: [/* @__PURE__ */ R(m, {
 		eyebrow: "Wiki",
 		title: "Wiki",
@@ -638,7 +623,7 @@ function Be({ recent: e, count: t, canEdit: n }) {
 				className: "mb-3 text-xs font-semibold uppercase tracking-[0.12em] text-subtle",
 				children: "Recently updated"
 			}),
-			/* @__PURE__ */ R(Ve, { pages: e }),
+			/* @__PURE__ */ R(or, { pages: e }),
 			n && /* @__PURE__ */ z("p", {
 				className: "mt-4 text-xs text-subtle",
 				children: [
@@ -653,7 +638,7 @@ function Be({ recent: e, count: t, canEdit: n }) {
 		]
 	})] });
 }
-function Ve({ pages: e, linkBase: t = Y }) {
+function or({ pages: e, linkBase: t = Y }) {
 	return e.length === 0 ? /* @__PURE__ */ R("p", {
 		className: "text-sm text-subtle",
 		children: "No pages yet."
@@ -663,7 +648,7 @@ function Ve({ pages: e, linkBase: t = Y }) {
 			to: e.slug === "home" ? t : `${t}/${e.slug}`,
 			className: "flex items-center gap-3 py-2 text-sm hover:text-text",
 			children: [
-				/* @__PURE__ */ R(Le, {
+				/* @__PURE__ */ R(rr, {
 					node: e,
 					className: "size-4 shrink-0 text-subtle"
 				}),
@@ -677,36 +662,6 @@ function Ve({ pages: e, linkBase: t = Y }) {
 				})
 			]
 		}) }, e.id))
-	});
-}
-function He() {
-	let { slug: t } = j(), n = Z(), { data: r, isLoading: a, error: o } = Re(t), s = o instanceof e && o.status === 404;
-	return /* @__PURE__ */ R(Q, {
-		current: t ?? null,
-		tree: n.data?.tree,
-		loading: n.isLoading,
-		canEdit: n.data?.can_edit,
-		aside: r ? /* @__PURE__ */ R(Fe, { body: r.body }) : null,
-		children: a ? /* @__PURE__ */ R(v, { className: "h-64" }) : s || !r ? /* @__PURE__ */ R(i, { children: /* @__PURE__ */ R(d, {
-			icon: /* @__PURE__ */ R(V, {}),
-			title: "No such page",
-			description: n.data?.can_edit ? "There's no page at this address yet. You can write it." : "There's no page at this address, or it isn't meant for you.",
-			action: /* @__PURE__ */ z("div", {
-				className: "flex gap-2",
-				children: [/* @__PURE__ */ R(O, {
-					to: Y,
-					className: S({ variant: "secondary" }),
-					children: "Back to the wiki"
-				}), n.data?.can_edit && t && /* @__PURE__ */ z(O, {
-					to: `/p/wiki/new?slug=${encodeURIComponent(t)}&title=${encodeURIComponent(t.replace(/[-_]+/g, " ").replace(/\b\w/g, (e) => e.toUpperCase()))}`,
-					className: S({ variant: "primary" }),
-					children: [/* @__PURE__ */ R(H, {}), " Write this page"]
-				})]
-			})
-		}) }) : /* @__PURE__ */ R($, {
-			page: r,
-			canManage: !!n.data?.can_manage
-		})
 	});
 }
 function $({ page: e, canManage: i, linkBase: d = Y, readOnly: f }) {
@@ -811,7 +766,7 @@ function $({ page: e, canManage: i, linkBase: d = Y, readOnly: f }) {
 							variant: "ghost",
 							size: "icon-sm",
 							"aria-label": "More",
-							children: /* @__PURE__ */ R(me, {})
+							children: /* @__PURE__ */ R(nt, {})
 						})
 					}), /* @__PURE__ */ z(o, {
 						align: "end",
@@ -833,7 +788,7 @@ function $({ page: e, canManage: i, linkBase: d = Y, readOnly: f }) {
 					})] })]
 				})]
 			}),
-			e.body.trim() ? /* @__PURE__ */ R(Oe, {
+			e.body.trim() ? /* @__PURE__ */ R(on, {
 				text: e.body,
 				linkBase: d
 			}) : /* @__PURE__ */ z("p", {
@@ -851,7 +806,7 @@ function $({ page: e, canManage: i, linkBase: d = Y, readOnly: f }) {
 						to: b(e.slug),
 						className: C("flex items-center gap-3 border border-border px-3 py-2.5 text-sm transition-colors hover:border-accent hover:bg-hover"),
 						children: [
-							/* @__PURE__ */ R(Le, {
+							/* @__PURE__ */ R(rr, {
 								node: e,
 								className: "size-4 shrink-0 text-subtle"
 							}),
@@ -876,11 +831,10 @@ function $({ page: e, canManage: i, linkBase: d = Y, readOnly: f }) {
 		]
 	});
 }
-//#endregion
-//#region src/editor.tsx
-var Ue = "**bold**, *italic*, `code`, [link](https://…), [[Page Title]] links to another page, # headings, - lists (indent to nest), 1. lists, - [ ] tasks, > quotes, | tables |, ``` code blocks, ![image](https://…).";
-function We() {
-	let { slug: e } = j(), [t] = ee(), n = Z(), { data: r, isLoading: i } = Re(e);
+// src/editor.tsx
+var sr = "**bold**, *italic*, `code`, [link](https://…), [[Page Title]] links to another page, # headings, - lists (indent to nest), 1. lists, - [ ] tasks, > quotes, | tables |, ``` code blocks, ![image](/api/core/images/…) (images uploaded to the site).";
+function cr() {
+	let { slug: e } = j(), [t] = ee(), n = Z(), { data: r, isLoading: i } = ir(e);
 	return e && (i || !r) || n.isLoading || !n.data ? /* @__PURE__ */ R(v, { className: "h-96" }) : !n.data.can_edit || r && !r.can_edit ? /* @__PURE__ */ z("div", {
 		className: "mx-auto max-w-xl py-12 text-center",
 		children: [/* @__PURE__ */ R("p", {
@@ -891,7 +845,7 @@ function We() {
 			className: "mt-3 inline-block text-sm text-accent-ink underline underline-offset-4",
 			children: "Back"
 		})]
-	}) : /* @__PURE__ */ R(Ge, {
+	}) : /* @__PURE__ */ R(lr, {
 		page: r ?? null,
 		canManage: n.data.can_manage,
 		initial: {
@@ -901,7 +855,7 @@ function We() {
 		}
 	}, r?.id ?? "new");
 }
-function Ge({ page: e, canManage: t, initial: n }) {
+function lr({ page: e, canManage: t, initial: n }) {
 	let i = ne(), a = A(), o = Z(), { data: s } = M({
 		queryKey: ["wiki", "audience"],
 		queryFn: () => x.get(`${J}/audience`),
@@ -929,7 +883,7 @@ function Ge({ page: e, canManage: t, initial: n }) {
 		return window.addEventListener("beforeunload", e), () => window.removeEventListener("beforeunload", e);
 	}, []);
 	let T = F(() => {
-		let t = Ae(o.data?.tree ?? []);
+		let t = cn(o.data?.tree ?? []);
 		if (!e) return t;
 		let n = /* @__PURE__ */ new Set(), r = (e) => {
 			n.add(e), t.filter((t) => t.node.parent === e).forEach((e) => r(e.node.id));
@@ -1041,10 +995,10 @@ function Ge({ page: e, canManage: t, initial: n }) {
 							className: "min-h-[480px] font-mono text-[13px]"
 						}), /* @__PURE__ */ R("p", {
 							className: "mt-1.5 text-xs text-subtle",
-							children: Ue
+							children: sr
 						})] }) : /* @__PURE__ */ R("div", {
 							className: "min-h-[480px] border border-border bg-bg/40 p-5",
-							children: c.body.trim() ? /* @__PURE__ */ R(Oe, {
+							children: c.body.trim() ? /* @__PURE__ */ R(on, {
 								text: c.body,
 								linkBase: Y
 							}) : /* @__PURE__ */ R("p", {
@@ -1111,7 +1065,7 @@ function Ge({ page: e, canManage: t, initial: n }) {
 								}),
 								/* @__PURE__ */ R("div", {
 									className: "flex flex-wrap gap-1.5",
-									children: (s?.states ?? []).map((e) => /* @__PURE__ */ R(Ke, {
+									children: (s?.states ?? []).map((e) => /* @__PURE__ */ R(ur, {
 										on: c.states.includes(e.id),
 										onClick: () => C("states", e.id),
 										color: e.color,
@@ -1120,7 +1074,7 @@ function Ge({ page: e, canManage: t, initial: n }) {
 								}),
 								(s?.groups.length ?? 0) > 0 && /* @__PURE__ */ R("div", {
 									className: "mt-2 flex flex-wrap gap-1.5",
-									children: s.groups.map((e) => /* @__PURE__ */ R(Ke, {
+									children: s.groups.map((e) => /* @__PURE__ */ R(ur, {
 										on: c.groups.includes(e.id),
 										onClick: () => C("groups", e.id),
 										children: e.name
@@ -1156,7 +1110,7 @@ function Ge({ page: e, canManage: t, initial: n }) {
 		]
 	});
 }
-function Ke({ on: e, onClick: t, color: n, children: r }) {
+function ur({ on: e, onClick: t, color: n, children: r }) {
 	return /* @__PURE__ */ z("button", {
 		type: "button",
 		"aria-pressed": e,
@@ -1168,9 +1122,8 @@ function Ke({ on: e, onClick: t, color: n, children: r }) {
 		}), r]
 	});
 }
-//#endregion
-//#region src/history.tsx
-function qe(e, t) {
+// src/history.tsx
+function dr(e, t) {
 	let n = e.split("\n"), r = t.split("\n");
 	if (n.length * r.length > 4e6) return null;
 	let i = n.length, a = r.length, o = new Uint32Array((i + 1) * (a + 1));
@@ -1196,8 +1149,8 @@ function qe(e, t) {
 	});
 	return s;
 }
-function Je({ older: e, newer: t }) {
-	let n = F(() => qe(e, t), [e, t]);
+function ei({ older: e, newer: t }) {
+	let n = F(() => dr(e, t), [e, t]);
 	if (!n) return /* @__PURE__ */ R("p", {
 		className: "text-sm text-subtle",
 		children: "These revisions are too long to compare here."
@@ -1246,187 +1199,19 @@ function Je({ older: e, newer: t }) {
 		}, t))
 	});
 }
-function Ye() {
-	let { slug: e } = j(), n = ne(), o = A(), { data: s, isLoading: c } = M({
-		queryKey: [
-			"wiki",
-			"history",
-			e
-		],
-		queryFn: () => x.get(`${J}/pages/${encodeURIComponent(e)}/history`),
-		enabled: !!e
-	}), [l, u] = I(null), [f, p] = I("changes"), [h, _] = I(!1);
-	P(() => {
-		s && l === null && s.revisions[0] && u(s.revisions[0].number);
-	}, [s, l]);
-	let y = s?.revisions[0]?.number ?? null, b = M({
-		queryKey: [
-			"wiki",
-			"revision",
-			e,
-			l
-		],
-		queryFn: () => x.get(`${J}/pages/${encodeURIComponent(e)}/history/${l}`),
-		enabled: !!e && l !== null
-	}), S = s && l !== null ? s.revisions.find((e) => e.number < l)?.number ?? null : null, T = M({
-		queryKey: [
-			"wiki",
-			"revision",
-			e,
-			S
-		],
-		queryFn: () => x.get(`${J}/pages/${encodeURIComponent(e)}/history/${S}`),
-		enabled: !!e && S !== null
-	}), k = te({
-		mutationFn: (t) => x.post(`${J}/pages/${encodeURIComponent(e)}/restore/${t}`),
-		onSuccess: () => {
-			n.invalidateQueries({ queryKey: ["wiki"] }), D.success(`Revision ${l} restored`), o(e === "home" ? Y : `${Y}/${e}`);
-		},
-		onError: (e) => D.error(e.message)
-	}), ee = e === "home" ? Y : `${Y}/${e}`, N = s?.revisions.find((e) => e.number === l) ?? null;
-	return /* @__PURE__ */ z("div", {
-		className: "mx-auto max-w-6xl",
-		children: [
-			/* @__PURE__ */ z(O, {
-				to: ee,
-				className: "mb-4 inline-flex items-center gap-1.5 text-sm text-muted hover:text-text",
-				children: [
-					/* @__PURE__ */ R(ce, {}),
-					" ",
-					s?.page.title ?? "Page"
-				]
-			}),
-			/* @__PURE__ */ R(m, {
-				eyebrow: "Wiki",
-				title: "History",
-				icon: /* @__PURE__ */ R(U, {}),
-				description: s ? `${s.revisions.length} ${s.revisions.length === 1 ? "revision" : "revisions"} of "${s.page.title}".` : void 0
-			}),
-			c || !s ? /* @__PURE__ */ R(v, { className: "h-64" }) : s.revisions.length === 0 ? /* @__PURE__ */ R(i, { children: /* @__PURE__ */ R(d, {
-				icon: /* @__PURE__ */ R(U, {}),
-				title: "No history yet"
-			}) }) : /* @__PURE__ */ z("div", {
-				className: "grid gap-6 lg:grid-cols-[300px_minmax(0,1fr)]",
-				children: [/* @__PURE__ */ R(i, {
-					className: "self-start overflow-hidden",
-					children: /* @__PURE__ */ R("ol", {
-						className: "divide-y divide-border",
-						children: s.revisions.map((e) => /* @__PURE__ */ R("li", { children: /* @__PURE__ */ z("button", {
-							type: "button",
-							onClick: () => u(e.number),
-							"aria-current": e.number === l ? "true" : void 0,
-							className: C("flex w-full items-start gap-3 px-3 py-2.5 text-left transition-colors hover:bg-hover", e.number === l && "bg-accent-soft"),
-							children: [/* @__PURE__ */ z("span", {
-								className: "mt-0.5 w-8 shrink-0 font-mono text-xs text-subtle",
-								children: ["r", e.number]
-							}), /* @__PURE__ */ z("span", {
-								className: "min-w-0 flex-1",
-								children: [/* @__PURE__ */ R("span", {
-									className: "block truncate text-sm font-medium text-text",
-									children: e.note || (e.number === 1 ? "Written" : "Edited")
-								}), /* @__PURE__ */ z("span", {
-									className: "mt-0.5 flex items-center gap-1.5 text-xs text-subtle",
-									children: [
-										e.author && /* @__PURE__ */ R(t, {
-											src: e.author.portrait ?? void 0,
-											name: e.author.name,
-											size: "xs"
-										}),
-										/* @__PURE__ */ R("span", {
-											className: "truncate",
-											children: e.author?.name ?? "Unknown"
-										}),
-										/* @__PURE__ */ R("span", { children: "·" }),
-										/* @__PURE__ */ R("time", {
-											dateTime: e.created_at,
-											title: w(e.created_at),
-											children: E(e.created_at)
-										})
-									]
-								})]
-							})]
-						}) }, e.number))
-					})
-				}), /* @__PURE__ */ z("div", {
-					className: "min-w-0 space-y-3",
-					children: [N && /* @__PURE__ */ z("div", {
-						className: "flex flex-wrap items-center gap-3",
-						children: [
-							/* @__PURE__ */ z("div", {
-								className: "min-w-0 flex-1",
-								children: [/* @__PURE__ */ z("div", {
-									className: "text-sm font-medium text-text",
-									children: [
-										"Revision ",
-										N.number,
-										N.number === y ? " (current)" : "",
-										" · ",
-										N.title
-									]
-								}), /* @__PURE__ */ z("div", {
-									className: "text-xs text-subtle",
-									children: [w(N.created_at), N.note ? ` · ${N.note}` : ""]
-								})]
-							}),
-							/* @__PURE__ */ R(g, {
-								value: f,
-								onChange: p,
-								size: "sm",
-								options: [{
-									value: "changes",
-									label: S === null ? "Changes" : `Changes since r${S}`
-								}, {
-									value: "text",
-									label: "As it looked"
-								}]
-							}),
-							s.can_edit && N.number !== y && /* @__PURE__ */ z(r, {
-								variant: "secondary",
-								size: "sm",
-								onClick: () => _(!0),
-								children: [/* @__PURE__ */ R(fe, {}), " Restore"]
-							})
-						]
-					}), /* @__PURE__ */ R(i, {
-						className: "p-card",
-						children: b.isLoading || !b.data || S !== null && T.isLoading ? /* @__PURE__ */ R(v, { className: "h-48" }) : f === "text" ? (b.data.body ?? "").trim() ? /* @__PURE__ */ R(Oe, {
-							text: b.data.body ?? "",
-							linkBase: Y
-						}) : /* @__PURE__ */ R("p", {
-							className: "text-sm text-subtle",
-							children: "The page was empty."
-						}) : /* @__PURE__ */ R(Je, {
-							older: S === null ? "" : T.data?.body ?? "",
-							newer: b.data.body ?? ""
-						})
-					})]
-				})]
-			}),
-			/* @__PURE__ */ R(a, {
-				open: h,
-				onOpenChange: _,
-				title: `Restore revision ${l}?`,
-				description: "The page's title and text go back to how they were then. Nothing is lost: this becomes a new revision.",
-				confirmLabel: /* @__PURE__ */ z(L, { children: [/* @__PURE__ */ R(fe, {}), " Restore"] }),
-				onConfirm: () => l !== null && k.mutateAsync(l)
-			})
-		]
-	});
-}
-//#endregion
-//#region src/public.tsx
-function Xe() {
+// src/public.tsx
+function ti() {
 	return M({
 		queryKey: [
 			"wiki",
 			"public",
 			"tree"
 		],
-		queryFn: () => x.get(`${ke}/pages`),
+		queryFn: () => x.get(`${sn}/pages`),
 		staleTime: 6e4
 	});
 }
-function Ze(t) {
+function ni(t) {
 	return M({
 		queryKey: [
 			"wiki",
@@ -1434,100 +1219,308 @@ function Ze(t) {
 			"page",
 			t
 		],
-		queryFn: () => x.get(`${ke}/pages/${encodeURIComponent(t)}`),
+		queryFn: () => x.get(`${sn}/pages/${encodeURIComponent(t)}`),
 		enabled: !!t,
 		retry: (t, n) => !(n instanceof e && n.status === 404) && t < 2
 	});
 }
-function Qe() {
-	let { data: e, isLoading: t } = Xe(), n = Ze(e?.tree.some((e) => e.slug === "home") ? "home" : void 0);
-	return /* @__PURE__ */ R(Q, {
-		current: "home",
-		tree: e?.tree,
-		loading: t,
-		linkBase: X,
-		children: t || !e ? /* @__PURE__ */ R(v, { className: "h-64" }) : n.data ? /* @__PURE__ */ R($, {
-			page: n.data,
-			linkBase: X,
-			readOnly: !0
-		}) : /* @__PURE__ */ z(L, { children: [/* @__PURE__ */ R(m, {
-			eyebrow: "Wiki",
-			title: "Wiki",
-			icon: /* @__PURE__ */ R(V, {}),
-			description: "Pages shared with everyone."
-		}), e.count === 0 && /* @__PURE__ */ R(i, { children: /* @__PURE__ */ R(d, {
-			icon: /* @__PURE__ */ R(V, {}),
-			title: "Nothing public yet"
-		}) })] })
-	});
-}
-function $e() {
-	let { slug: t } = j(), n = Xe(), { data: r, isLoading: a, error: o } = Ze(t), s = o instanceof e && o.status === 404;
-	return /* @__PURE__ */ R(Q, {
-		current: t ?? null,
-		tree: n.data?.tree,
-		loading: n.isLoading,
-		linkBase: X,
-		children: a ? /* @__PURE__ */ R(v, { className: "h-64" }) : s || !r ? /* @__PURE__ */ R(i, { children: /* @__PURE__ */ R(d, {
-			icon: /* @__PURE__ */ R(V, {}),
-			title: "No such page",
-			description: "There's no public page at this address. Members may find it after signing in."
-		}) }) : /* @__PURE__ */ R($, {
-			page: r,
-			linkBase: X,
-			readOnly: !0
-		})
-	});
-}
-//#endregion
-//#region src/index.tsx
-function et() {
-	let { data: e, isLoading: t } = Z();
-	return t ? /* @__PURE__ */ R(v, { className: "h-24" }) : e ? /* @__PURE__ */ z("div", { children: [/* @__PURE__ */ R(Ve, { pages: e.recent.slice(0, 5) }), /* @__PURE__ */ R(O, {
-		to: Y,
-		className: "mt-2 inline-block text-xs text-muted hover:text-text",
-		children: "Open the wiki →"
-	})] }) : null;
-}
-var tt = T({
+var ri = T({
 	routes: [
 		{
 			path: "",
-			Component: ze
+			Component: function() {
+				let { data: e, isLoading: t } = Z();
+				return /* @__PURE__ */ R(Q, {
+					current: "home",
+					tree: e?.tree,
+					loading: t,
+					canEdit: e?.can_edit,
+					aside: e?.home ? /* @__PURE__ */ R(tr, { body: e.home.body }) : null,
+					children: t || !e ? /* @__PURE__ */ R(v, { className: "h-64" }) : e.home ? /* @__PURE__ */ R($, {
+						page: e.home,
+						canManage: e.can_manage
+					}) : /* @__PURE__ */ R(ar, {
+						recent: e.recent,
+						count: e.count,
+						canEdit: e.can_edit
+					})
+				});
+			}
 		},
 		{
 			path: "new",
-			Component: We
+			Component: cr
 		},
 		{
 			path: ":slug",
-			Component: He
+			Component: function() {
+				let { slug: t } = j(), n = Z(), { data: r, isLoading: a, error: o } = ir(t), s = o instanceof e && o.status === 404;
+				return /* @__PURE__ */ R(Q, {
+					current: t ?? null,
+					tree: n.data?.tree,
+					loading: n.isLoading,
+					canEdit: n.data?.can_edit,
+					aside: r ? /* @__PURE__ */ R(tr, { body: r.body }) : null,
+					children: a ? /* @__PURE__ */ R(v, { className: "h-64" }) : s || !r ? /* @__PURE__ */ R(i, { children: /* @__PURE__ */ R(d, {
+						icon: /* @__PURE__ */ R(V, {}),
+						title: "No such page",
+						description: n.data?.can_edit ? "There's no page at this address yet. You can write it." : "There's no page at this address, or it isn't meant for you.",
+						action: /* @__PURE__ */ z("div", {
+							className: "flex gap-2",
+							children: [/* @__PURE__ */ R(O, {
+								to: Y,
+								className: S({ variant: "secondary" }),
+								children: "Back to the wiki"
+							}), n.data?.can_edit && t && /* @__PURE__ */ z(O, {
+								to: `/p/wiki/new?slug=${encodeURIComponent(t)}&title=${encodeURIComponent(t.replace(/[-_]+/g, " ").replace(/\b\w/g, (e) => e.toUpperCase()))}`,
+								className: S({ variant: "primary" }),
+								children: [/* @__PURE__ */ R(H, {}), " Write this page"]
+							})]
+						})
+					}) }) : /* @__PURE__ */ R($, {
+						page: r,
+						canManage: !!n.data?.can_manage
+					})
+				});
+			}
 		},
 		{
 			path: ":slug/edit",
-			Component: We
+			Component: cr
 		},
 		{
 			path: ":slug/history",
-			Component: Ye
+			Component: function() {
+				let { slug: e } = j(), n = ne(), o = A(), { data: s, isLoading: c } = M({
+					queryKey: [
+						"wiki",
+						"history",
+						e
+					],
+					queryFn: () => x.get(`${J}/pages/${encodeURIComponent(e)}/history`),
+					enabled: !!e
+				}), [l, u] = I(null), [f, p] = I("changes"), [h, _] = I(!1);
+				P(() => {
+					s && l === null && s.revisions[0] && u(s.revisions[0].number);
+				}, [s, l]);
+				let y = s?.revisions[0]?.number ?? null, b = M({
+					queryKey: [
+						"wiki",
+						"revision",
+						e,
+						l
+					],
+					queryFn: () => x.get(`${J}/pages/${encodeURIComponent(e)}/history/${l}`),
+					enabled: !!e && l !== null
+				}), S = s && l !== null ? s.revisions.find((e) => e.number < l)?.number ?? null : null, T = M({
+					queryKey: [
+						"wiki",
+						"revision",
+						e,
+						S
+					],
+					queryFn: () => x.get(`${J}/pages/${encodeURIComponent(e)}/history/${S}`),
+					enabled: !!e && S !== null
+				}), k = te({
+					mutationFn: (t) => x.post(`${J}/pages/${encodeURIComponent(e)}/restore/${t}`),
+					onSuccess: () => {
+						n.invalidateQueries({ queryKey: ["wiki"] }), D.success(`Revision ${l} restored`), o(e === "home" ? Y : `${Y}/${e}`);
+					},
+					onError: (e) => D.error(e.message)
+				}), ee = e === "home" ? Y : `${Y}/${e}`, N = s?.revisions.find((e) => e.number === l) ?? null;
+				return /* @__PURE__ */ z("div", {
+					className: "mx-auto max-w-6xl",
+					children: [
+						/* @__PURE__ */ z(O, {
+							to: ee,
+							className: "mb-4 inline-flex items-center gap-1.5 text-sm text-muted hover:text-text",
+							children: [
+								/* @__PURE__ */ R(ce, {}),
+								" ",
+								s?.page.title ?? "Page"
+							]
+						}),
+						/* @__PURE__ */ R(m, {
+							eyebrow: "Wiki",
+							title: "History",
+							icon: /* @__PURE__ */ R(U, {}),
+							description: s ? `${s.revisions.length} ${s.revisions.length === 1 ? "revision" : "revisions"} of "${s.page.title}".` : void 0
+						}),
+						c || !s ? /* @__PURE__ */ R(v, { className: "h-64" }) : s.revisions.length === 0 ? /* @__PURE__ */ R(i, { children: /* @__PURE__ */ R(d, {
+							icon: /* @__PURE__ */ R(U, {}),
+							title: "No history yet"
+						}) }) : /* @__PURE__ */ z("div", {
+							className: "grid gap-6 lg:grid-cols-[300px_minmax(0,1fr)]",
+							children: [/* @__PURE__ */ R(i, {
+								className: "self-start overflow-hidden",
+								children: /* @__PURE__ */ R("ol", {
+									className: "divide-y divide-border",
+									children: s.revisions.map((e) => /* @__PURE__ */ R("li", { children: /* @__PURE__ */ z("button", {
+										type: "button",
+										onClick: () => u(e.number),
+										"aria-current": e.number === l ? "true" : void 0,
+										className: C("flex w-full items-start gap-3 px-3 py-2.5 text-left transition-colors hover:bg-hover", e.number === l && "bg-accent-soft"),
+										children: [/* @__PURE__ */ z("span", {
+											className: "mt-0.5 w-8 shrink-0 font-mono text-xs text-subtle",
+											children: ["r", e.number]
+										}), /* @__PURE__ */ z("span", {
+											className: "min-w-0 flex-1",
+											children: [/* @__PURE__ */ R("span", {
+												className: "block truncate text-sm font-medium text-text",
+												children: e.note || (e.number === 1 ? "Written" : "Edited")
+											}), /* @__PURE__ */ z("span", {
+												className: "mt-0.5 flex items-center gap-1.5 text-xs text-subtle",
+												children: [
+													e.author && /* @__PURE__ */ R(t, {
+														src: e.author.portrait ?? void 0,
+														name: e.author.name,
+														size: "xs"
+													}),
+													/* @__PURE__ */ R("span", {
+														className: "truncate",
+														children: e.author?.name ?? "Unknown"
+													}),
+													/* @__PURE__ */ R("span", { children: "·" }),
+													/* @__PURE__ */ R("time", {
+														dateTime: e.created_at,
+														title: w(e.created_at),
+														children: E(e.created_at)
+													})
+												]
+											})]
+										})]
+									}) }, e.number))
+								})
+							}), /* @__PURE__ */ z("div", {
+								className: "min-w-0 space-y-3",
+								children: [N && /* @__PURE__ */ z("div", {
+									className: "flex flex-wrap items-center gap-3",
+									children: [
+										/* @__PURE__ */ z("div", {
+											className: "min-w-0 flex-1",
+											children: [/* @__PURE__ */ z("div", {
+												className: "text-sm font-medium text-text",
+												children: [
+													"Revision ",
+													N.number,
+													N.number === y ? " (current)" : "",
+													" · ",
+													N.title
+												]
+											}), /* @__PURE__ */ z("div", {
+												className: "text-xs text-subtle",
+												children: [w(N.created_at), N.note ? ` · ${N.note}` : ""]
+											})]
+										}),
+										/* @__PURE__ */ R(g, {
+											value: f,
+											onChange: p,
+											size: "sm",
+											options: [{
+												value: "changes",
+												label: S === null ? "Changes" : `Changes since r${S}`
+											}, {
+												value: "text",
+												label: "As it looked"
+											}]
+										}),
+										s.can_edit && N.number !== y && /* @__PURE__ */ z(r, {
+											variant: "secondary",
+											size: "sm",
+											onClick: () => _(!0),
+											children: [/* @__PURE__ */ R(et, {}), " Restore"]
+										})
+									]
+								}), /* @__PURE__ */ R(i, {
+									className: "p-card",
+									children: b.isLoading || !b.data || S !== null && T.isLoading ? /* @__PURE__ */ R(v, { className: "h-48" }) : f === "text" ? (b.data.body ?? "").trim() ? /* @__PURE__ */ R(on, {
+										text: b.data.body ?? "",
+										linkBase: Y
+									}) : /* @__PURE__ */ R("p", {
+										className: "text-sm text-subtle",
+										children: "The page was empty."
+									}) : /* @__PURE__ */ R(ei, {
+										older: S === null ? "" : T.data?.body ?? "",
+										newer: b.data.body ?? ""
+									})
+								})]
+							})]
+						}),
+						/* @__PURE__ */ R(a, {
+							open: h,
+							onOpenChange: _,
+							title: `Restore revision ${l}?`,
+							description: "The page's title and text go back to how they were then. Nothing is lost: this becomes a new revision.",
+							confirmLabel: /* @__PURE__ */ z(L, { children: [/* @__PURE__ */ R(et, {}), " Restore"] }),
+							onConfirm: () => l !== null && k.mutateAsync(l)
+						})
+					]
+				});
+			}
 		}
 	],
 	publicRoutes: [{
 		path: "",
-		Component: Qe
+		Component: function() {
+			let { data: e, isLoading: t } = ti(), n = ni(e?.tree.some((e) => e.slug === "home") ? "home" : void 0);
+			return /* @__PURE__ */ R(Q, {
+				current: "home",
+				tree: e?.tree,
+				loading: t,
+				linkBase: X,
+				children: t || !e ? /* @__PURE__ */ R(v, { className: "h-64" }) : n.data ? /* @__PURE__ */ R($, {
+					page: n.data,
+					linkBase: X,
+					readOnly: !0
+				}) : /* @__PURE__ */ z(L, { children: [/* @__PURE__ */ R(m, {
+					eyebrow: "Wiki",
+					title: "Wiki",
+					icon: /* @__PURE__ */ R(V, {}),
+					description: "Pages shared with everyone."
+				}), e.count === 0 && /* @__PURE__ */ R(i, { children: /* @__PURE__ */ R(d, {
+					icon: /* @__PURE__ */ R(V, {}),
+					title: "Nothing public yet"
+				}) })] })
+			});
+		}
 	}, {
 		path: ":slug",
-		Component: $e
+		Component: function() {
+			let { slug: t } = j(), n = ti(), { data: r, isLoading: a, error: o } = ni(t), s = o instanceof e && o.status === 404;
+			return /* @__PURE__ */ R(Q, {
+				current: t ?? null,
+				tree: n.data?.tree,
+				loading: n.isLoading,
+				linkBase: X,
+				children: a ? /* @__PURE__ */ R(v, { className: "h-64" }) : s || !r ? /* @__PURE__ */ R(i, { children: /* @__PURE__ */ R(d, {
+					icon: /* @__PURE__ */ R(V, {}),
+					title: "No such page",
+					description: "There's no public page at this address. Members may find it after signing in."
+				}) }) : /* @__PURE__ */ R($, {
+					page: r,
+					linkBase: X,
+					readOnly: !0
+				})
+			});
+		}
 	}],
 	widgets: [{
 		id: "recent",
 		title: "Wiki",
-		Component: et,
+		Component: 
+		// src/index.tsx
+		function() {
+			let { data: e, isLoading: t } = Z();
+			return t ? /* @__PURE__ */ R(v, { className: "h-24" }) : e ? /* @__PURE__ */ z("div", { children: [/* @__PURE__ */ R(or, { pages: e.recent.slice(0, 5) }), /* @__PURE__ */ R(O, {
+				to: Y,
+				className: "mt-2 inline-block text-xs text-muted hover:text-text",
+				children: "Open the wiki →"
+			})] }) : null;
+		},
 		size: "sm",
 		order: 40
 	}]
 });
-//#endregion
-export { tt as default };
+export { ri as default };
 
-export const classes = ["!data","!filter","!readOnly","!tree","---","--site-accent","-c","-ml-5","-ml-px","@conduit/sdk","@tanstack/react-query","[&_p]:text-muted","a","accent","accent-[var(--site-accent)]","action","actions","active","add","address","adds","after","align","align-top","aligns","alt","an","anchors","and","another","anyone","are","aria-current","aria-expanded","aria-hidden","aria-label","aria-pressed","around","as","aside","at","atEnd","atStart","audience","author","autoFocus","b","back","background","banned","be","becomes","before","beforeunload","belong","bg-accent-soft","bg-bg/40","bg-danger-soft","bg-hover","bg-success-soft","bg-surface-2","big","blank","block","body","boolean","border","border-accent","border-accent/50","border-accent/60","border-b","border-border","border-l","border-l-2","border-t","border-transparent","bounded","breadcrumbs","breaks","browser","builds","but","button","by","can","canEdit","canManage","can_edit","can_manage","catch","center","changed","changes","checkbox","checked","children","chosen","className","code","color","common","compare","compared","confirmLabel","const","content","context","continuation","could","count","crafted","created","created_at","ctx","current","currentColor","cx","cy","danger","data","data-lang","dateTime","decoration-accent/40","decoration-danger/40","deeper","default","del","deleted","depth","description","diff","dirty","disabled","divide-border","divide-y","doctrine","done","down","e","each","edit","el","elements","els","else","elsewhere","empty","empty:hidden","enabled","end","error","every","everyone","everything","export","extends","eyebrow","fence","few","fill","filter","find","finds","first:mt-0","fleet","fleet-rules","flex","flex-1","flex-wrap","folded","font-medium","font-mono","font-semibold","for","frame","from","function","gap-1","gap-1.5","gap-2","gap-3","gap-6","get","ghost","go","gone","grid","group","groups","h-24","h-48","h-6","h-64","h-96","h2","h3","h4","h5","has","header","heading","headings","height","here","hidden","highlighting","hint","history","home","host","hover:bg-hover","hover:border-accent","hover:border-border-strong","hover:no-underline","hover:text-text","how","href","i","icon","icon-sm","icons","id","ids","if","ignores","image","images","import","in","inCode","indent","indented","indents","index","info","initial","injects","inline","inline-block","inline-flex","instanceof","instead","interface","into","io","is","isLoading","isOpen","isn","it","item","items","items-center","items-start","its","j","joins","justify-between","justify-center","justify-start","k","keepAfter","keepBefore","key","kids","kind","l","label","last","latest","lazily","lazy","leading-relaxed","leading-tight","leaving","left","len","length","let","level","lg:block","lg:flex","lg:grid-cols-[240px_minmax(0,1fr)]","lg:grid-cols-[300px_minmax(0,1fr)]","lg:grid-cols-[minmax(0,1fr)_300px]","lg:hidden","lg:mt-0","lg:self-start","lg:sticky","lg:top-20","line","line-through","lines","link","linkBase","linked","links","list","list-decimal","list-disc","list-none","lists","little","loading","location","locked","long","looked","lost","m","m12","m15","m19","m21","m5","m6","m9","make","manage","managers","mark","marked","match","matching","max-h-[480px]","max-w-3xl","max-w-6xl","max-w-full","max-w-xl","maxLength","may","mb-1.5","mb-2","mb-3","mb-4","mb-6","md","means","meant","member","members","min","min-h-[480px]","min-w-0","missing","ml-auto","mobileOpen","move","mr-2","mt-0.5","mt-1","mt-1.5","mt-10","mt-2","mt-3","mt-4","mt-6","mt-8","mutationFn","mx-auto","my-2","n","name","navigate","nested","never","new","newer","next","no","no-referrer","no-underline","nobody","node","nodes","none","noreferrer","not","note","null","number","numbers","of","ol","old","older","on","onChange","onCheckedChange","onClick","onConfirm","onError","onKeyDown","onOpenChange","onSelect","onSuccess","once","one","only","op","open","opens","ops","options","or","order","ordered","origin","other","out","outside","overflow-hidden","overflow-x-auto","overview","own","p-3","p-5","p-card","paddingLeft","page","pages","para","parent","parents","part","patch","path","pathname","pb-5","people","per","picked","pl-2","pl-4","pl-5","placeholder","portrait","post","pr-2","prevNumber","preview","previous","primary","pt-5","public","publicRoutes","put","putting","px-1","px-2","px-3","py-0.5","py-1","py-12","py-2","py-2.5","q","qc","queryFn","queryKey","quote","react","react-router","read","readOnly","reader","readers","reads","recent","reference","referrer","referrerPolicy","rel","removes","rendered","renderer","reps","rest","restore","restored","retry","return","revision","revisions","right","root","rootMargin","rotate-45","round","routes","row","rows","rule","rules","run","rx","ry","s","safe","same","save","saved","scroll","scroll-mt-24","secondary","section","see","seen","sees","sel","select-none","selected","selectionEnd","selectionStart","self-start","server","set","setActive","setDeleting","setFilter","setForm","setMobileOpen","setOpen","setRestoring","setSelected","setSlugTouched","setTab","setView","shared","show","shown","shrink-0","signed","signing","since","single","site","sites","sits","size","size-1.5","size-3","size-3.5","size-4","size-6","skip","slow","slug","slugify","sm","sm:grid-cols-2","sm:text-3xl","so","something","space-y-1","space-y-2","space-y-3","space-y-4","space-y-5","src","stack","staleTime","start","starts","states","status","stays","sticky","stretches","string","stroke","strokeLinecap","strokeLinejoin","strokeWidth","style","such","t","tabIndex","table","tables","target","task","tell","text","text-2xl","text-[0.9em]","text-[13px]","text-[15px]","text-accent-ink","text-base","text-center","text-danger-fg","text-left","text-lg","text-muted","text-right","text-sm","text-subtle","text-success-fg","text-text","text-xl","text-xs","that","the","them","then","there","they","this","title","to","toast","toggle","token","tone","too","top","top-20","tracking-[0.12em]","tracking-[0.1em]","trail","transition-colors","tree","true","truncate","try","type","ul","unchanged","under","underline","underline-offset-4","until","up","updated","updated_at","updated_by","uppercase","useLocation","useOverview","usePage","useParams","useQuery","useQueryClient","useSearchParams","useState","used","v","value","variant","view","viewBox","visible","w-3","w-8","w-full","warn","was","welcome","were","what","whatever","when","where","while","who","widgets","width","wiki","will","with","without","words","would","write","written","wrote","x","xX","xl:block","xl:grid-cols-[240px_minmax(0,1fr)_200px]","xs","yet","your"];
+export const classes = ["!data","!filter","!image","!readOnly","!tree","---","--site-accent","-c","-ml-5","-ml-px","@conduit/sdk","@tanstack/react-query","[&_p]:text-muted","a","accent","accent-[var(--site-accent)]","action","actions","active","add","address","adds","after","align","align-top","aligns","alt","an","anchors","and","another","any","anyone","are","aria-current","aria-expanded","aria-hidden","aria-label","aria-pressed","around","as","aside","at","atEnd","atStart","audience","author","autoFocus","b","back","backend","background","banned","be","becomes","before","beforeunload","belong","bg-accent-soft","bg-bg/40","bg-danger-soft","bg-hover","bg-success-soft","bg-surface-2","big","blank","block","body","boolean","border","border-accent","border-accent/50","border-accent/60","border-b","border-border","border-l","border-l-2","border-t","border-transparent","bounded","breadcrumbs","breaks","browser","builds","but","button","by","call","can","canEdit","canManage","can_edit","can_manage","catch","center","changed","changes","checkbox","checked","children","chosen","className","code","color","common","compare","compared","confirmLabel","const","content","context","continuation","could","count","crafted","created","created_at","ctx","current","currentColor","cx","cy","danger","data","data-lang","dateTime","decoration-accent/40","decoration-danger/40","deeper","default","del","deleted","depth","description","diff","dirty","disabled","divide-border","divide-y","doctrine","done","down","e","each","edit","el","elements","els","else","elsewhere","empty","empty:hidden","enabled","end","error","every","everyone","everything","export","extends","eyebrow","fence","few","fill","filter","find","finds","first:mt-0","fleet","fleet-rules","flex","flex-1","flex-wrap","folded","font-medium","font-mono","font-semibold","for","frame","from","full","function","gap-1","gap-1.5","gap-2","gap-3","gap-6","get","ghost","go","gone","grid","group","groups","h-24","h-48","h-6","h-64","h-96","h2","h3","h4","h5","has","hash","header","heading","headings","height","here","hidden","highlighting","hint","history","home","host","hover:bg-hover","hover:border-accent","hover:border-border-strong","hover:no-underline","hover:text-text","how","href","i","icon","icon-sm","icons","id","ids","if","ignores","image","images","import","in","inCode","indent","indented","indents","index","info","initial","injects","inline","inline-block","inline-flex","instanceof","instead","interface","into","io","is","isLoading","isOpen","isn","it","item","items","items-center","items-start","its","j","joins","justify-between","justify-center","justify-start","k","keepAfter","keepBefore","keeps","key","kids","kind","l","label","last","latest","lazily","lazy","leading-relaxed","leading-tight","leaving","left","len","length","let","level","lg:block","lg:flex","lg:grid-cols-[240px_minmax(0,1fr)]","lg:grid-cols-[300px_minmax(0,1fr)]","lg:grid-cols-[minmax(0,1fr)_300px]","lg:hidden","lg:mt-0","lg:self-start","lg:sticky","lg:top-20","line","line-through","lines","link","linkBase","linked","links","list","list-decimal","list-disc","list-none","lists","little","loading","location","locked","long","looked","lost","m","m12","m15","m19","m21","m5","m6","m9","make","manage","managers","mark","marked","match","matching","max-h-[480px]","max-w-3xl","max-w-6xl","max-w-full","max-w-xl","maxLength","may","mb-1.5","mb-2","mb-3","mb-4","mb-6","md","means","meant","member","members","min","min-h-[480px]","min-w-0","missing","ml-auto","mobileOpen","move","mr-2","mt-0.5","mt-1","mt-1.5","mt-10","mt-2","mt-3","mt-4","mt-6","mt-8","mutationFn","mx-auto","my-2","n","name","navigate","nested","never","new","newer","next","no","no-referrer","no-underline","nobody","node","nodes","none","noreferrer","not","note","null","number","numbers","of","ol","old","older","on","onChange","onCheckedChange","onClick","onConfirm","onError","onKeyDown","onOpenChange","onSelect","onSuccess","once","one","only","op","open","opens","ops","options","or","order","ordered","origin","other","out","outside","overflow-hidden","overflow-x-auto","overview","own","p-3","p-5","p-card","paddingLeft","page","pages","para","parent","parents","part","patch","path","pathname","pb-5","people","per","picked","pl-2","pl-4","pl-5","placeholder","portrait","post","pr-2","prevNumber","preview","previous","primary","pt-5","public","publicRoutes","put","putting","px-1","px-2","px-3","py-0.5","py-1","py-12","py-2","py-2.5","q","qc","queryFn","queryKey","quote","react","react-router","read","readOnly","reader","readers","reads","recent","reference","referrer","referrerPolicy","rel","removes","rendered","renderer","reps","rest","restore","restored","retry","return","revision","revisions","right","root","rootMargin","rotate-45","round","routes","row","rows","rule","rules","run","rx","ry","s","safe","same","save","saved","scroll","scroll-mt-24","search","secondary","section","see","seen","sees","sel","select-none","selected","selectionEnd","selectionStart","self-start","server","set","setActive","setDeleting","setFilter","setForm","setMobileOpen","setOpen","setRestoring","setSelected","setSlugTouched","setTab","setView","shared","show","shown","shrink-0","signed","signing","since","single","site","sites","sits","size","size-1.5","size-3","size-3.5","size-4","size-6","skip","slow","slug","slugify","sm","sm:grid-cols-2","sm:text-3xl","so","something","space-y-1","space-y-2","space-y-3","space-y-4","space-y-5","src","stack","staleTime","start","starts","states","status","stays","sticky","stretches","string","stroke","strokeLinecap","strokeLinejoin","strokeWidth","style","such","t","tabIndex","table","tables","target","task","tell","text","text-2xl","text-[0.9em]","text-[13px]","text-[15px]","text-accent-ink","text-base","text-center","text-danger-fg","text-left","text-lg","text-muted","text-right","text-sm","text-subtle","text-success-fg","text-text","text-xl","text-xs","that","the","their","them","then","there","they","this","title","to","toast","toggle","token","tone","too","top","top-20","tracking-[0.12em]","tracking-[0.1em]","trail","transition-colors","tree","true","truncate","try","type","ul","unchanged","under","underline","underline-offset-4","until","up","updated","updated_at","updated_by","uploaded","uppercase","url","useLocation","useOverview","usePage","useParams","useQuery","useQueryClient","useSearchParams","useState","used","v","value","variant","view","viewBox","visible","w-3","w-8","w-full","warn","was","welcome","were","what","whatever","when","where","while","who","widgets","width","wiki","will","with","without","words","would","write","written","wrote","x","xX","xl:block","xl:grid-cols-[240px_minmax(0,1fr)_200px]","xs","yet","your"];

@@ -88,6 +88,9 @@ def test_bad_input(people, api_client):
     assert api_client.call("put", url, {"title": "X", "starts_at": later, "fc": 999999}).status_code == 400
     assert api_client.call("put", url, {"title": "X", "starts_at": later, "states": [999]}).status_code == 400
     assert api_client.call("get", "/api/p/ops/month?month=nope").status_code == 400
+    # A year the calendar can't step past is refused, not an error.
+    for far in ("9999-12", "0001-01", "3000-01"):
+        assert api_client.call("get", f"/api/p/ops/month?month={far}").status_code == 400
 
 
 def test_audience_limits_who_sees_and_hears(people, api_client, monkeypatch):

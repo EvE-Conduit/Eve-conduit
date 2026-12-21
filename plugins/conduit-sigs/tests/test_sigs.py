@@ -731,3 +731,100 @@ def test_group_rule_and_events_registered(world):
     for name in ("sigs.requested", "sigs.decided", "sigs.revet_due"):
         assert bus.EVENT_TYPES[name].private
     assert bus.EVENT_TYPES["sigs.requested"].alert and bus.EVENT_TYPES["sigs.requested"].manage == "sigs.manage_programs"
+
+
+# --- privacy of invites, group requirements, blacklist history, search ---------------------------------------------
+
+
+def test_an_invite_shares_nothing_until_they_take_part(world, api_client):
+    """A vetter (here one from another coalition alliance) inviting someone learns their main's name and corporation,
+    nothing more: no alts, checks, requirements or earlier requests, and the person isn't put in the Candidate group
+    or voted on until they take part."""
+    program, vera = world["program"], world["vetters"][0]
+    vera.groups.clear()
+    foreign = perms(make_user(90001500, "Foreign Vetter", corporation=world["corp_friends"], member=False), "vet")
+    foreign.groups.add(world["groups"]["Blops Vetters"])
+    member = make_user(90008100, "Our Director", corporation=world["corp_ours"])
+    Character.objects.create(id=90008101, name="Secret Cyno Alt", owner_hash="h-alt", user=member,
+                             corporation=world["corp_ours"], alliance=world["ours"])
+    api_client.force_login(foreign)
+    out = api_client.call("post", f"/api/p/sigs/programs/{program.pk}/invite", {"user_id": member.pk}).json()
+    assert out["took_part"] is False
+    assert out["user"]["name"] == "Our Director" and out["user"]["corporation"] == "Our Corp"
+    for hidden in ("characters", "checks", "checks_at", "requirements", "history"):
+        assert hidden not in out
+    assert "Secret Cyno Alt" not in str(out)
+    req = Request.objects.get(pk=out["id"])
+    assert req.checks == {} and req.checks_at is None
+    assert not member.groups.filter(name="Blops Candidate").exists()
+    assert "takes part" in out["vote_refusal"]
+    assert api_client.call("post", f"/api/p/sigs/requests/{req.pk}/vote", {"choice": "approve"}).status_code == 403
+    assert api_client.call("post", f"/api/p/sigs/requests/{req.pk}/checks").status_code == 400
+    assert api_client.call("get", f"/api/p/sigs/requests/{req.pk}/checks/blacklist").status_code == 404
+    # The vetters' queue search finds them by their main only.
+    assert [i["id"] for i in api_client.call("get", "/api/p/sigs/queue?q=Our%20Director").json()["items"]] == [req.pk]
+    assert api_client.call("get", "/api/p/sigs/queue?q=Cyno").json()["items"] == []
+    # They answer: now they're a candidate, the checks run and the vetters see the request in full.
+    services.save_answers(Request.objects.get(pk=req.pk), member, answers())
+    assert member.groups.filter(name="Blops Candidate").exists()
+    full = api_client.call("get", f"/api/p/sigs/requests/{req.pk}").json()
+    assert full["took_part"] is True and full["checks"]["account"]["characters"] == 2
+    assert "Secret Cyno Alt" in {c["name"] for c in full["characters"]}
+    assert "vote_refusal" in full and not full["vote_refusal"]
+    assert [i["id"] for i in api_client.call("get", "/api/p/sigs/queue?q=Cyno").json()["items"]] == [req.pk]
+
+
+def test_finding_people_stays_inside_the_coalition(world, api_client):
+    program, vera = world["program"], world["vetters"][0]
+    make_user(90009000, "Hostile Pilot", corporation=world["corp_strangers"])
+    make_user(90009001, "Pilot Friendly", corporation=world["corp_friends"], member=False)
+    api_client.force_login(vera)
+    names = [p["name"] for p in api_client.call("get", f"/api/p/sigs/programs/{program.pk}/people?q=pilot").json()]
+    assert "Hostile Pilot" not in names and {"Friendly Pilot", "Pilot Friendly"} <= set(names)
+
+
+def test_queue_search_does_not_say_who_owns_an_alt(world, api_client):
+    """Characters are shown only while a request is open, so the search matches other characters' names only then."""
+    cand = world["candidate"]
+    Character.objects.create(id=90002001, name="Their Cyno Alt", owner_hash="h-ca", user=cand)
+    req = services.ask(cand, world["program"], answers())
+    api_client.force_login(world["vetters"][0])
+    assert [i["id"] for i in api_client.call("get", "/api/p/sigs/queue?status=open&q=Cyno").json()["items"]] == [req.pk]
+    services.withdraw(cand, req)
+    assert api_client.call("get", "/api/p/sigs/queue?status=withdrawn&q=Cyno").json()["items"] == []
+    assert [i["id"] for i in api_client.call("get", "/api/p/sigs/queue?status=withdrawn&q=Friendly").json()["items"]] == [req.pk]
+
+
+def test_stage_groups_keep_their_requirements(world):
+    """Approving doesn't put someone in a stage group whose own requirements they don't meet: it's skipped and the
+    vetters are told, like the other refusals."""
+    profile, _ = GroupProfile.objects.get_or_create(group=world["groups"]["Blops Vetted"])
+    profile.requirements = {"match": "all", "rules": [{"type": "total_sp", "params": {"sp": 100_000_000, "scope": "main"}}]}
+    profile.save()
+    cand = world["candidate"]
+    req = approve(services.ask(cand, world["program"], answers()), world["vetters"])
+    assert req.status == Request.Status.APPROVED
+    assert not cand.groups.filter(name="Blops Vetted").exists()
+    assert req.messages.filter(internal=True, text__contains="don't meet the group's requirements").exists()
+
+
+def test_blacklist_check_remembers_an_unlinked_alt(world, monkeypatch):
+    """An alt that matched the blacklist when it was linked and was unlinked before asking still shows, as long as
+    the match isn't dealt with."""
+    from conduit_blacklist import services as bl
+    from conduit_blacklist import tasks as bl_tasks
+    from conduit_blacklist.models import Entry, Match
+
+    monkeypatch.setattr(bl_tasks.check_entry, "delay", lambda *a, **k: None)
+    set_enabled("blacklist", True)
+    cand = world["candidate"]
+    alt = Character.objects.create(id=90002001, name="Known Spy", owner_hash="h-spy", user=cand)
+    Entry.objects.create(kind="character", eve_id=alt.pk, name=alt.name, severity="banned", reason="awoxed us")
+    assert len(bl.check_user(cand.pk, "linked")) == 1
+    alt.delete()
+    req = services.ask(cand, world["program"], answers())
+    assert req.checks["blacklist"]["matches"] == 1 and req.checks["blacklist"]["banned"] == 1
+    assert req.checks["blacklist"]["items"][0]["character"] == "Known Spy"
+    Match.objects.update(resolved_at=timezone.now())
+    services.rerun_checks(req, world["vetters"][0])
+    assert req.checks["blacklist"]["matches"] == 0

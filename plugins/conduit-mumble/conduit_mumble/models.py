@@ -27,6 +27,9 @@ class MumbleSettings(models.Model):
     temp_display_format = models.CharField(max_length=100, default="[TEMP] {name}")
     #: The longest a link (and the guests it lets in) may last.
     temp_max_hours = models.PositiveIntegerField(default=48)
+    #: Login names that belong to the Mumble server's own registered users: nobody here gets them (guests are
+    #: refused, members get another), and logins with them go straight to the Mumble server. SuperUser always is.
+    reserved_names = models.JSONField(default=list, blank=True)
     #: When the authenticator next to the Mumble server last called this site, and what it said it was.
     authenticator_seen_at = models.DateTimeField(null=True, blank=True)
     authenticator_version = models.CharField(max_length=40, blank=True)

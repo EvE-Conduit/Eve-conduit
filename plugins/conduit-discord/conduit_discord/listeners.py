@@ -1,10 +1,10 @@
-"""Sync a member's Discord roles as soon as their groups, state or main character change (on the main server and on
-the extra servers they joined from here)."""
+"""Sync a member's Discord roles as soon as their groups, state, main character or the permissions of their groups
+change (on the main server and on the extra servers they joined from here)."""
 
 from conduit.events import bus
 
 
-@bus.on("group.joined", "group.left", "user.state_changed", "character.main_changed")
+@bus.on("group.joined", "group.left", "user.state_changed", "character.main_changed", "user.access_changed")
 def resync(event):
     from conduit.plugins.services import is_enabled
 

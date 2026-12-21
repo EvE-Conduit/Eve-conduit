@@ -243,7 +243,12 @@ def candidates(request, fleet_id: int, q: str = ""):
         return []
     have = set(fleet.fats.values_list("character_id", flat=True))
     chars = Character.objects.filter(name__icontains=q.strip()).exclude(pk__in=have).select_related("user__main_character")[:20]
-    return [{"id": c.pk, "name": c.name, "portrait": c.portrait, "member": c.user.display_name} for c in chars]
+    # The owner only where the FC may know it (any character's name can be searched here): fleet managers, the
+    # owner's main, or a character whose sheet they may open.
+    manages = services.can_manage(request.user)
+    return [{"id": c.pk, "name": c.name, "portrait": c.portrait,
+             "member": c.user.display_name if c.user_id and (manages or services.owner_visible(request.user, c)) else None}
+            for c in chars]
 
 
 class AddIn(Schema):

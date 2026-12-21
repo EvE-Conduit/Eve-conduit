@@ -213,6 +213,38 @@ def test_form_groups_follow_the_groups_own_rules(setup, api_client):
     assert "groups_skipped" not in mine and not [c for c in mine["comments"] if "Capital pilots" in c["text"]]
 
 
+def test_accepting_keeps_the_groups_own_requirements(setup, api_client):
+    """A recruiter (who doesn't manage access) can't put someone into a group whose requirements they don't meet:
+    the group is skipped and said so, like a leader adding them would be refused."""
+    form, recruiter, applicant, members = setup
+    profile = GroupProfile.objects.get(group=members)
+    profile.requirements = {"match": "all", "rules": [{"type": "total_sp", "params": {"sp": 100_000_000, "scope": "main"}}]}
+    profile.save()
+    app = services.apply(applicant, form, answers())
+    api_client.force_login(recruiter)
+    out = api_client.call("post", f"/api/p/recruit/applications/{app.pk}/decide", {"accept": True}).json()
+    assert out["status"] == "accepted"
+    assert not applicant.groups.filter(pk=members.pk).exists()
+    assert out["groups_skipped"][0]["group"] == "Members"
+    assert "don't meet the group's requirements" in out["groups_skipped"][0]["reason"]
+
+
+def test_queue_search_does_not_say_who_owns_an_alt(setup, api_client):
+    """Characters are only shown while an application is open, so the search matches other characters' names only then."""
+    form, recruiter, applicant, members = setup
+    Character.objects.create(id=90000061, name="Their Cyno Alt", owner_hash="h-ca", user=applicant)
+    app = services.apply(applicant, form, answers())
+    api_client.force_login(recruiter)
+
+    def found(q, status="open"):
+        return [i["id"] for i in api_client.call("get", f"/api/p/recruit/applications?status={status}&q={q}").json()["items"]]
+
+    assert found("Cyno") == [app.pk]
+    services.decide(app, recruiter, False)
+    assert found("Cyno", "rejected") == []
+    assert found("Hopeful", "rejected") == [app.pk]
+
+
 def test_recruiters_dont_claim_their_own_application(setup, api_client):
     form, recruiter, _, _ = setup
     app = services.apply(recruiter, form, answers())

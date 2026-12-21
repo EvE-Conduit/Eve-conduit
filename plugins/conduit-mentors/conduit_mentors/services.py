@@ -643,12 +643,11 @@ def stats() -> dict:
 
 def search(user, q: str, limit: int) -> list[Mentorship]:
     qs = Mentorship.objects.select_related("mentee", "mentor")
-    if can_manage(user):
-        qs = qs.filter(mentee__characters__name__icontains=q)
-    else:
-        # Mentors find their active mentees by any character, and other mentees only by their main: searching an
-        # alt's name mustn't reveal whose alt it is.
-        qs = qs.filter(Q(mentor=user, status=Mentorship.Status.ACTIVE, mentee__characters__name__icontains=q)
-                       | Q(Q(mentor=user) | Q(status=Mentorship.Status.WAITING), mentee__main_character__name__icontains=q))
+    # Mentors find their active mentees by any character, and other mentees only by their main: searching an alt's
+    # name mustn't reveal whose alt it is. Managers too, like the mentorship page they open, which hides the alts.
+    by_main = Q(mentee__main_character__name__icontains=q)
+    if not can_manage(user):
+        by_main &= Q(mentor=user) | Q(status=Mentorship.Status.WAITING)
+    qs = qs.filter(Q(mentor=user, status=Mentorship.Status.ACTIVE, mentee__characters__name__icontains=q) | by_main)
     qs = qs.distinct()
     return list(qs[:limit])

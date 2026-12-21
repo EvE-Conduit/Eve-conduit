@@ -112,6 +112,7 @@ export interface Admin {
     temp_group: string;
     temp_display_format: string;
     temp_max_hours: number;
+    reserved_names: string[];
     configured: boolean;
     authenticator_seen_at: string | null;
     authenticator_version: string;

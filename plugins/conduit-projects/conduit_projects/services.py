@@ -26,6 +26,8 @@ from conduit.notify.services import notify, users_with_perm
 from .models import Contribution, Item, Project
 
 MANAGE_PERM = "projects.manage_projects"
+#: Corp Store points are worth real ISK and assets: setting the points an item pays takes this as well.
+AWARD_PERM = "projects.award_points"
 MAX_ITEMS = 200
 MAX_QUANTITY = 2_000_000_000
 #: The most Corp Store points one item pays per unit, and one confirmed delivery pays in all. The same as the Corp
@@ -47,6 +49,10 @@ class ProjectError(Exception):
 
 def can_manage(user) -> bool:
     return user.has_perm(MANAGE_PERM)
+
+
+def can_award(user) -> bool:
+    return user is not None and user.has_perm(AWARD_PERM)
 
 
 def _link(project: Project) -> str:
@@ -239,6 +245,12 @@ def _points(value) -> int:
     return n
 
 
+def _may_set_points(points: int, by, was: int = 0) -> None:
+    """Only someone who may award Corp Store points sets what an item pays; anyone running projects may lower it."""
+    if points and points > was and not can_award(by):
+        raise ProjectError("You can't set Corp Store points for project items; leave them at 0 or ask someone who may", 403)
+
+
 def contribution_points(c: Contribution) -> int:
     """The Corp Store points a delivery pays: units × points per unit, at most ``MAX_POINTS``."""
     return min(c.quantity * c.item.points_per_unit, MAX_POINTS)
@@ -265,6 +277,8 @@ def add_item(project: Project, type_id: int, quantity, points_per_unit=0, isk_pe
     points = _points(points_per_unit)
     isk = _isk(isk_per_unit)
     existing = project.items.filter(type_id=t.pk).first()
+    if not existing:
+        _may_set_points(points, by)
     if existing:
         existing.quantity = min(MAX_QUANTITY, existing.quantity + quantity)
         existing.save(update_fields=["quantity"])
@@ -276,13 +290,14 @@ def add_item(project: Project, type_id: int, quantity, points_per_unit=0, isk_pe
                                isk_per_unit=isk, order=last + 1)
 
 
-def update_item(item: Item, quantity, points_per_unit, isk_per_unit) -> Item:
+def update_item(item: Item, quantity, points_per_unit, isk_per_unit, by=None) -> Item:
     quantity = _quantity(quantity)
     taken = _amounts([item])[item.pk]
     if quantity < taken["confirmed"] + taken["claimed"]:
         raise ProjectError(f"{taken['confirmed'] + taken['claimed']:,} of these are claimed or delivered already; "
                            "it can't need fewer than that")
     points = _points(points_per_unit)
+    _may_set_points(points, by, item.points_per_unit)
     if points != item.points_per_unit and taken["delivered"]:
         # Members delivered on the points shown when they did; confirm or send those back before changing them.
         raise ProjectError(f"{taken['delivered']:,} of these are delivered and waiting for a manager; confirm or send them "
@@ -369,7 +384,7 @@ def add_from_paste(project: Project, text: str, points_per_unit=0, isk_per_unit=
     added = []
     with transaction.atomic():
         for type_id, qty in wanted.items():
-            added.append(add_item(project, type_id, min(qty, MAX_QUANTITY), points_per_unit, isk_per_unit))
+            added.append(add_item(project, type_id, min(qty, MAX_QUANTITY), points_per_unit, isk_per_unit, by=by))
     if added:
         record("projects.items_added", f"added {len(added)} items to industry project {project.name}", request=request,
                actor=by, target_type="plugin", details={"project_id": project.pk, "items": len(added)})
@@ -492,7 +507,7 @@ def confirm(c: Contribution, by, request=None) -> Contribution:
            link=_link(project), level="success", category="p.projects")
     payload = dict(user_id=c.user_id, user=c.user.display_name, project_id=project.pk,
                    project=project.name, contribution_id=c.pk, item=c.item.name, type_id=c.item.type_id, quantity=c.quantity,
-                   points=points, link=_link(project), title=f"{c.user.display_name} delivered {what}",
+                   points=points, confirmed_by_id=by.pk, link=_link(project), title=f"{c.user.display_name} delivered {what}",
                    summary=f"{project.name}" + (f" · {points:,} points" if points else ""), level="success")
     if restricted(project):
         bus.emit("projects.contribution_delivered_restricted", **payload)

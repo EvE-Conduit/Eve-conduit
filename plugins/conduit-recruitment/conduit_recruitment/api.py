@@ -113,7 +113,11 @@ def queue(request, status: str = "open", q: str = ""):
     elif status in Application.Status.values:
         qs = qs.filter(status=status)
     if q.strip():
-        qs = qs.filter(Q(user__characters__name__icontains=q.strip()) | Q(form__name__icontains=q.strip())).distinct()
+        # By the applicant's main or the form. Other characters' names only find open applications, whose characters
+        # are shown anyway: otherwise the search would say who owns the alt of a long-closed applicant.
+        q = q.strip()
+        alts = Q(status__in=Application.OPEN, user__characters__name__icontains=q)
+        qs = qs.filter(Q(user__main_character__name__icontains=q) | Q(form__name__icontains=q) | alts).distinct()
     counts = dict(Application.objects.values_list("status").annotate(n=Count("id")))
     return {
         "items": [services.application_out(a, request.user) for a in qs[:500]],

@@ -460,3 +460,21 @@ def test_a_stale_copy_cant_undo_a_delivery_or_a_return(stocked):
     with pytest.raises(services.LibraryError, match="out on loan"):
         services.extend(stale, manager, (timezone.now() + timedelta(days=5)).isoformat())
     assert Request.objects.get(pk=loan.pk).status == Request.Status.RETURNED
+
+
+def test_reading_the_library_again_is_once_a_minute(setup, corp, api_client, monkeypatch):
+    """Each read queues an ESI call per corporation on the Directors' logins, so clicking it again and again doesn't."""
+    import conduit.corp.tasks as corp_tasks
+    from conduit_blueprints import tasks
+
+    manager, pilot, _ = setup
+    queued = []
+    monkeypatch.setattr(tasks.sync_library, "delay", lambda cid: queued.append(cid))
+    monkeypatch.setattr(corp_tasks, "tracked_corporations", lambda: EveCorporation.objects.filter(pk=corp.pk))
+    api_client.force_login(pilot)
+    assert api_client.call("post", "/api/p/blueprints/sync").status_code == 403
+    api_client.force_login(manager)
+    codes = [api_client.call("post", "/api/p/blueprints/sync").status_code for _ in range(5)]
+    assert codes == [200, 429, 429, 429, 429] and len(queued) == 1
+    resp = api_client.call("post", "/api/p/blueprints/sync")
+    assert "less than a minute ago" in resp.json()["detail"]

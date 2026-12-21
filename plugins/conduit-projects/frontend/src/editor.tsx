@@ -1,5 +1,5 @@
 // Dialogs: starting or editing a project, adding and changing items, claiming, delivering and sending back.
-import { api, Button, cn, Dialog, Field, Input, Segmented, Spinner, Textarea, toast } from "@conduit/sdk";
+import { api, Button, cn, Dialog, Field, Input, Segmented, Spinner, Textarea, toast, useHasPerm } from "@conduit/sdk";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useState } from "react";
 
@@ -14,6 +14,10 @@ function useInvalidate() {
 function errorToast(e: Error) {
   toast.error(e.message);
 }
+
+/** Corp Store points are worth real ISK and assets: setting what an item pays takes its own permission. */
+const AWARD_PERM = "projects.award_points";
+const NO_AWARD_HINT = "Setting Corp Store points takes the “set Corp Store points” permission.";
 
 /** A datetime-local value (EVE time) from an ISO date, and back. */
 function toInput(iso: string | null) {
@@ -134,6 +138,7 @@ export function ItemAdder({ project, onClose }: { project: Project; onClose: () 
   const [text, setText] = useState("");
   const [points, setPoints] = useState("0");
   const [iskPer, setIskPer] = useState("0");
+  const canAward = useHasPerm(AWARD_PERM);
   useEffect(() => {
     const t = setTimeout(() => setDq(q.trim()), 250);
     return () => clearTimeout(t);
@@ -223,8 +228,8 @@ export function ItemAdder({ project, onClose }: { project: Project; onClose: () 
           </Field>
         )}
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Points per unit" hint={project.store_enabled ? "Corp Store points for each unit delivered." : "Paid by the Corp Store plugin, which isn't switched on."}>
-            <Input type="number" min={0} value={points} onChange={(e) => setPoints(e.target.value)} />
+          <Field label="Points per unit" hint={!canAward ? NO_AWARD_HINT : project.store_enabled ? "Corp Store points for each unit delivered." : "Paid by the Corp Store plugin, which isn't switched on."}>
+            <Input type="number" min={0} value={points} disabled={!canAward} onChange={(e) => setPoints(e.target.value)} />
           </Field>
           <Field label="ISK per unit" hint="Only shown; paying it is up to you.">
             <Input type="number" min={0} value={iskPer} onChange={(e) => setIskPer(e.target.value)} />
@@ -240,6 +245,7 @@ export function ItemEditor({ item, project, onClose }: { item: Item; project: Pr
   const [quantity, setQuantity] = useState(String(item.quantity));
   const [points, setPoints] = useState(String(item.points_per_unit));
   const [iskPer, setIskPer] = useState(String(item.isk_per_unit));
+  const canAward = useHasPerm(AWARD_PERM);
   const save = useMutation({
     mutationFn: () => api.put<Project>(`${BASE}/items/${item.id}`, { quantity: Number(quantity), points_per_unit: Number(points) || 0, isk_per_unit: Number(iskPer) || 0 }),
     onSuccess: () => {
@@ -275,8 +281,8 @@ export function ItemEditor({ item, project, onClose }: { item: Item; project: Pr
         <Field label="How many" hint={taken ? `At least ${taken.toLocaleString("en")}: claimed or delivered.` : undefined}>
           <Input type="number" min={Math.max(1, taken)} value={quantity} onChange={(e) => setQuantity(e.target.value)} />
         </Field>
-        <Field label="Points per unit" hint={project.store_enabled ? undefined : "Corp Store isn't on."}>
-          <Input type="number" min={0} value={points} onChange={(e) => setPoints(e.target.value)} />
+        <Field label="Points per unit" hint={!canAward ? NO_AWARD_HINT : project.store_enabled ? undefined : "Corp Store isn't on."}>
+          <Input type="number" min={0} value={points} disabled={!canAward} onChange={(e) => setPoints(e.target.value)} />
         </Field>
         <Field label="ISK per unit">
           <Input type="number" min={0} value={iskPer} onChange={(e) => setIskPer(e.target.value)} />

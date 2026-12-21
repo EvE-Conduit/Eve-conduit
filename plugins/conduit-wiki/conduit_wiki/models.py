@@ -10,7 +10,7 @@ class Page(models.Model):
     parent = models.ForeignKey("self", null=True, blank=True, on_delete=models.SET_NULL, related_name="children")
     #: Position among its siblings.
     order = models.PositiveIntegerField(default=0)
-    #: Markdown: headings, lists, tables, code blocks, quotes, images (https) and [[Page Title]] links to other pages.
+    #: Markdown: headings, lists, tables, code blocks, quotes, images (uploaded to the site) and [[Page Title]] links to other pages.
     body = models.TextField(blank=True)
     #: Who sees it: users in any of these states or groups. Both empty means every member.
     states = models.ManyToManyField("access.State", blank=True, related_name="+")

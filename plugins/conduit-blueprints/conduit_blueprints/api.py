@@ -187,8 +187,13 @@ def due(request, request_id: int, payload: DueIn):
 
 @router.post("/sync")
 def sync_now(request):
-    """Read every corporation's blueprints again now."""
+    """Read every corporation's blueprints again now. Once a minute, for everyone: each one queues an ESI read per
+    corporation on the Directors' logins."""
+    from django.core.cache import cache
+
     from .sync import sync_all
 
     _manager(request)
+    if not cache.add("blueprints:sync", 1, timeout=60):
+        raise HttpError(429, "The library was read less than a minute ago; try again shortly")
     return {"queued": sync_all()}

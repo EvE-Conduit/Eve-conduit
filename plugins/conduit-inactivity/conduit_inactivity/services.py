@@ -167,6 +167,19 @@ def _on_leave_map(user_ids=None) -> dict[int, date]:
     return out
 
 
+def _run_of_days(user, start: date, end: date) -> tuple[date, date]:
+    """The first and last day of the unbroken stretch of leave that ``start``..``end`` would make with the member's
+    live leaves right before and after it (back to back, or overlapping)."""
+    leaves = sorted(Leave.objects.filter(user=user, status__in=Leave.LIVE).values_list("start", "end"))
+    changed = True
+    while changed:
+        changed = False
+        for a, b in leaves:
+            if a <= end + timedelta(days=1) and b >= start - timedelta(days=1) and (a < start or b > end):
+                start, end, changed = min(start, a), max(end, b), True
+    return start, end
+
+
 @transaction.atomic
 def post_leave(user, start: date, end: date, reason: str, request=None) -> Leave:
     s = InactivitySettings.load()
@@ -182,13 +195,21 @@ def post_leave(user, start: date, end: date, reason: str, request=None) -> Leave
     get_user_model().objects.select_for_update().filter(pk=user.pk).first()
     if Leave.objects.filter(user=user, status__in=Leave.LIVE, start__lte=end, end__gte=start).exists():
         raise InactivityError("You already have a leave for some of those days; cancel it first")
+    # Leaves back to back count as one: otherwise short leaves in a row would keep someone away past the longest leave.
+    first, last = _run_of_days(user, start, end)
+    run_days = (last - first).days + 1
+    if run_days > s.max_leave_days and not s.leave_needs_approval:
+        raise InactivityError(f"With your other leave that's {run_days} days in a row; a leave can be up to "
+                              f"{s.max_leave_days} days long. Ask HR if you need longer")
     leave = Leave.objects.create(user=user, start=start, end=end, reason=reason,
                                  status=Leave.Status.PENDING if s.leave_needs_approval else Leave.Status.APPROVED)
     link = "/p/inactivity/members?tab=leave"
     when = f"{start:%d %b} to {end:%d %b %Y}"
     if leave.status == Leave.Status.PENDING:
+        longer = (f" (with their other leave: {run_days} days in a row, over the {s.max_leave_days}-day limit)"
+                  if run_days > s.max_leave_days else "")
         notify([u for u in users_with_perm(MANAGE_PERM) if u.pk != user.pk], f"{user.display_name} asked for leave",
-               f"{when}{': ' + reason[:200] if reason else ''}", link=link, category="p.inactivity")
+               f"{when}{longer}{': ' + reason[:200] if reason else ''}", link=link, category="p.inactivity")
     bus.emit("inactivity.leave_posted", user_id=user.pk, user=user.display_name, start=start.isoformat(), end=end.isoformat(),
              status=leave.status, link=link, summary=f"{user.display_name} is away {when}")
     record("inactivity.leave_posted", f"posted a leave of absence ({when})", request=request, actor=user,
@@ -197,9 +218,18 @@ def post_leave(user, start: date, end: date, reason: str, request=None) -> Leave
     return leave
 
 
+def _lock(leave: Leave) -> None:
+    """Lock the leave's row and re-read it, so a cancellation and an HR decision sent at once can't both pass the
+    status check (the one saved last would win)."""
+    Leave.objects.select_for_update().filter(pk=leave.pk).first()
+    leave.refresh_from_db()
+
+
+@transaction.atomic
 def cancel_leave(user, leave: Leave) -> Leave:
     if leave.user_id != user.pk:
         raise InactivityError("Not your leave", 403)
+    _lock(leave)
     if leave.status not in Leave.LIVE:
         raise InactivityError("This leave is already closed")
     if leave.end < _today():
@@ -210,16 +240,18 @@ def cancel_leave(user, leave: Leave) -> Leave:
     return leave
 
 
+@transaction.atomic
 def decide_leave(leave: Leave, by, approve: bool, note: str = "", request=None) -> Leave:
-    if leave.status != Leave.Status.PENDING:
-        raise InactivityError("This leave isn't waiting for approval")
     if leave.user_id == by.pk:
         raise InactivityError("You can't decide your own leave", 403)
+    _lock(leave)
+    if leave.status != Leave.Status.PENDING:
+        raise InactivityError("This leave isn't waiting for approval")
     leave.status = Leave.Status.APPROVED if approve else Leave.Status.REJECTED
     leave.note = (note or "").strip()[:1000]
     leave.decided_by = by
     leave.decided_at = timezone.now()
-    leave.save()
+    leave.save(update_fields=["status", "note", "decided_by", "decided_at"])
     when = f"{leave.start:%d %b} to {leave.end:%d %b %Y}"
     title = f"Your leave ({when}) was approved" if approve else f"Your leave ({when}) wasn't approved"
     notify(leave.user_id, title, leave.note[:300], link="/p/inactivity", level="success" if approve else "info",

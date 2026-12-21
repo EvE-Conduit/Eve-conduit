@@ -1,6 +1,6 @@
 // A safe Markdown renderer (copied from the Wiki plugin) for program descriptions: it builds React elements and never
 // injects HTML, so whatever a manager writes cannot run scripts. Headings, paragraphs, lists, quotes, code, tables,
-// **bold**, *italic*, ~~struck~~, `code` and [links](https://...). Only this site's own images load.
+// **bold**, *italic*, ~~struck~~, `code` and [links](https://...). Only images uploaded to this site load.
 import { Fragment, type ReactNode } from "react";
 import { Link } from "react-router";
 
@@ -27,12 +27,17 @@ export function safeHref(href: string): string | null {
   return null;
 }
 
-/** An https:// address on this site. */
-export function sameSite(src: string): boolean {
+/** Where the site keeps uploaded images (the backend's site.images.URL_RE). */
+const SITE_IMAGE = /^\/api\/core\/images\/[0-9a-f]{32}$/;
+
+/** The path of an image uploaded to this site, written as "/api/core/images/..." or as a full address; else null. */
+export function siteImage(src: string): string | null {
+  if (SITE_IMAGE.test(src)) return src;
   try {
-    return new URL(src).origin === window.location.origin;
+    const url = new URL(src);
+    return url.origin === window.location.origin && SITE_IMAGE.test(url.pathname) && !url.search && !url.hash ? url.pathname : null;
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -91,16 +96,17 @@ function inline(text: string, key: string, ctx: Ctx): ReactNode[] {
     const k = `${key}-${n++}`;
     if (token.startsWith("![")) {
       const [, alt, src] = token.match(/^!\[([^\]]*)\]\(([^)\s]+)\)$/) ?? [];
-      const safe = src && src.startsWith("https://") ? src : null;
-      if (safe && !sameSite(safe)) {
+      const image = src ? siteImage(src) : null;
+      const href = src && !image ? safeHref(src) : null;
+      if (image) {
+        out.push(<img key={k} src={image} alt={alt ?? ""} loading="lazy" referrerPolicy="no-referrer" className="my-2 max-h-[480px] max-w-full border border-border" />);
+      } else if (href) {
         out.push(
-          <a key={k} href={safe} target="_blank" rel="noreferrer" className="text-accent-ink underline underline-offset-4 hover:no-underline">
+          <a key={k} href={href} className="text-accent-ink underline underline-offset-4 hover:no-underline" {...(href.startsWith("https://") ? { target: "_blank", rel: "noreferrer" } : {})}>
             {alt || "Image"}
           </a>,
         );
-      } else {
-        out.push(safe ? <img key={k} src={safe} alt={alt ?? ""} loading="lazy" referrerPolicy="no-referrer" className="my-2 max-h-[480px] max-w-full border border-border" /> : alt);
-      }
+      } else out.push(alt);
     } else if (token.startsWith("[[")) {
       const [, target, label] = token.match(/^\[\[([^\]|]+)(?:\|([^\]]+))?\]\]$/) ?? [];
       const slug = target ? slugify(target.trim()) : "";

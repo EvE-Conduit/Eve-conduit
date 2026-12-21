@@ -53,13 +53,15 @@ authenticator** card.
 | **Shown as** | Empty | Friendly name, e.g. "Alliance comms". Empty shows the address. |
 | **Login name** | `{character}` | Format of the login name. Fixed when the account is made. Spaces become underscores; only letters, digits, `_`, `.` and `-` are kept. Unique across members and guests, ignoring case. |
 | **Name in Mumble** | `[{corp_ticker}] {character}` | The name others see. Follows the main character at every login. |
+| **Names kept for the Mumble server** | Empty | Login names of users registered on the Mumble server itself (besides `SuperUser`, which always is), separated by commas. Logins with these names always go to the Mumble server, guests can't pick them and new accounts get another name. Ignores case. |
 | **Remember client certificates** | On | After a member's first password login, their certificate alone gets them in. Switching it off forgets every stored certificate. |
 | **Temporary access links** | On | Lets people with `mumble.create_temp_links` make guest links. |
 | **Guests' Mumble group** | `temp` | Group guests get. Lower-case letters, digits, `-` and `_`. Required while links are on. |
 | **Guests appear as** | `[TEMP] {name}` | Guest display name. Placeholder: `{name}`. |
 | **Longest link (hours)** | `48` | Longest a link (and its guests' logins) may last. 1 hour to 30 days. |
 
-Name formats take `{character}`, `{corp_ticker}`, `{corp}`, `{alliance_ticker}` and `{alliance}`. Click **Save**.
+Name formats take `{character}`, `{corp_ticker}`, `{corp}`, `{alliance_ticker}` and `{alliance}`, written just like
+that: widths and the like (`{character:>20}`, `{character!r}`) are refused. Click **Save**.
 
 ### 2. The authenticator
 
@@ -89,7 +91,10 @@ Other options in `authenticator.ini`:
 The **Authenticator** stat at the top shows **Running** (called within the last 10 minutes), **Silent** or
 **Never seen**, with the last call and version. Until it runs, nobody can sign in with an account from this site.
 
-Names the site doesn't know fall through to the server's own users, so `SuperUser` keeps working.
+Names the site doesn't know fall through to the server's own users, so `SuperUser` keeps working. If other users
+are registered on the Mumble server itself, list their names under **Names kept for the Mumble server**: otherwise a
+guest could pick one of those names and take its logins over. (Names that logged in there in the last 90 days are
+also refused to guests, but only the list is sure.)
 
 **Close the server to people without a login.** Because of that fall-through, and whenever the authenticator isn't
 running, the Mumble server lets anyone in under a name nobody registered, as it does out of the box. They get none of
@@ -102,10 +107,12 @@ also asks the site every `watchdog` seconds about everyone connected and disconn
 
 - members who lost `mumble.access_mumble` (left the alliance, changed state, account switched off);
 - members whose Mumble account was deleted (only those who connected since the authenticator last started);
-- guests whose link expired, was withdrawn, whose maker can no longer hand out links, or who were cut off.
+- guests whose link expired, was withdrawn, whose maker can no longer hand out links, or who were cut off;
+- members who lost one of the Mumble groups they got when they connected (removed from Leadership, say): Mumble keeps
+  a session's groups until it ends, so they are asked to connect again and get the groups they have now.
 
 So it takes up to one `watchdog` interval (30 seconds by default). Nobody is disconnected while the site can't be
-reached. Mumble groups still only change at the next connect. **An authenticator older than 1.1.0 doesn't do this**:
+reached. New groups come with the next connect (gaining a group doesn't disconnect anyone). **An authenticator older than 1.1.0 doesn't do this**:
 download the new one from Setup and restart it after updating the plugin (the **Authenticator** stat shows the
 version that last called).
 
@@ -204,7 +211,8 @@ The authenticator next to the Mumble server is older than 1.1.0 (see the **Authe
 off, or can't reach the site. Download the current one from Setup and restart it.
 
 **Groups don't apply.**
-Mapping changes apply at the next connect. Check the group name matches the ACL group exactly.
+New groups and mapping changes apply at the next connect (people who lose a group are disconnected and connect
+again). Check the group name matches the ACL group exactly.
 
 **"The address is a host name or IP address, without mumble:// or a path".**
 Enter only the host, e.g. `voice.example.com`, and the port separately.

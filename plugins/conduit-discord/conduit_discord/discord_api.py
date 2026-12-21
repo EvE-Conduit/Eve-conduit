@@ -56,6 +56,11 @@ class DiscordError(Exception):
         self.code = code
 
 
+def worth_retrying(exc: DiscordError) -> bool:
+    """Discord couldn't be reached, rate limited us or had a problem of its own: the same call may work in a while."""
+    return exc.status in (0, 429) or exc.status >= 500
+
+
 def _client() -> httpx.Client:
     return httpx.Client(timeout=15, headers={"User-Agent": USER_AGENT}, follow_redirects=False)
 

@@ -71,7 +71,8 @@ def mentor(event):
               f"mentor:{p.get('mentorship_id')}")
 
 
-# Emitted by the Industry Projects plugin, which sets the points (at most MAX_POINTS for one delivery).
+# Emitted by the Industry Projects plugin, which sets the points (at most MAX_POINTS for one delivery). The store
+# caps what a member gets from it in a month, and the payments show in the manage page's awards.
 @bus.on("projects.contribution_delivered")
 def project(event):
     p = event.payload
@@ -81,7 +82,7 @@ def project(event):
     except (TypeError, ValueError, OverflowError):
         return
     if s and s.projects_enabled and points > 0 and p.get("user_id") and p.get("contribution_id"):
-        from .services import MAX_POINTS, award
+        from .services import MAX_POINTS, award_projects
 
-        award(p["user_id"], min(points, MAX_POINTS), f"Delivered to {p.get('project') or 'an industry project'}", "projects",
-              f"projects:{p['contribution_id']}")
+        award_projects(p["user_id"], min(points, MAX_POINTS), f"Delivered to {p.get('project') or 'an industry project'}",
+                       f"projects:{p['contribution_id']}", s.projects_monthly_cap, by_id=p.get("confirmed_by_id"))

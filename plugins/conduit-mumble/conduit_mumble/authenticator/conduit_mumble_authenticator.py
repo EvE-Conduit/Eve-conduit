@@ -28,7 +28,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-VERSION = "1.1.0"
+VERSION = "1.1.1"
 SLICE_CANDIDATES = (
     "/usr/share/slice/Murmur.ice",
     "/usr/share/mumble-server/Murmur.ice",
@@ -192,7 +192,7 @@ def make_authenticator(Murmur, site, avatars, let_in=None):
 
         def authenticate(self, name, pw, certlist, certhash, strong, current=None):
             """Returns (id, name to show, groups). id -1 refuses, -2 lets the server decide (SuperUser)."""
-            if name == "SuperUser":
+            if (name or "").strip().lower() == "superuser":
                 return (-2, None, None)
             answer = site.authenticate(name, pw, certhash, strong)
             if answer is None:

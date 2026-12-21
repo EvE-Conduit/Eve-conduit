@@ -8,10 +8,12 @@ through a temporary link that stops working when the link does.
 
 from __future__ import annotations
 
+import hashlib
 import logging
 import math
 import re
 import secrets
+import string
 from datetime import timedelta
 from urllib.parse import quote, urlencode
 
@@ -19,6 +21,7 @@ from django.conf import settings as django_settings
 from django.contrib.auth.hashers import check_password, make_password
 from django.core.cache import cache
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from conduit.accounts.models import Character
@@ -45,6 +48,11 @@ PASSWORD_ALPHABET = "abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 #: The most people one link can be set to let in (0 is no limit at all).
 MAX_USES = 100_000
 PLACEHOLDERS = ("character", "corp_ticker", "corp", "alliance_ticker", "alliance")
+#: Names that always stay with the Mumble server's own users, whatever the case.
+ALWAYS_RESERVED = ("superuser",)
+RESERVED_MAX = 200
+#: Names that fell through to the Mumble server are remembered this long, so a guest can't take one of its users' names.
+SERVER_NAME_KEEP = 90 * 24 * 3600
 
 
 class MumbleError(Exception):
@@ -76,19 +84,32 @@ def _values(user) -> dict:
     }
 
 
-def _format(fmt: str, values: dict, fallback: str) -> str:
+def format_problem(fmt: str, names) -> str:
+    """What's wrong with a name format, or "". Only plain placeholders are allowed: no widths, conversions or
+    attributes ({character:>100000000} would build a huge string every time a name is worked out)."""
     try:
-        out = fmt.format(**values)
-    except (KeyError, IndexError, ValueError):
-        out = fallback
+        fields = list(string.Formatter().parse(fmt))
+    except ValueError as exc:
+        return f"isn't a valid format ({exc})"
+    for _text, field, spec, conversion in fields:
+        if field is None:
+            continue
+        if field not in names:
+            return f"has an unknown placeholder: {{{field}}}"
+        if spec or conversion:
+            return f"may only use {{{field}}} as it is, without : or ! after the name"
+    return ""
+
+
+def _format(fmt: str, values: dict, fallback: str) -> str:
+    out = fallback if format_problem(fmt, values) else fmt.format(**values)
     return " ".join(out.replace("[]", "").split())
 
 
 def check_format(fmt: str, *names: str) -> None:
-    try:
-        fmt.format(**{n: "" for n in names})
-    except (KeyError, IndexError, ValueError) as exc:
-        raise MumbleError(f"The format has an unknown placeholder: {exc}. Use " + ", ".join("{%s}" % n for n in names) + ".") from None
+    problem = format_problem(fmt, names)
+    if problem:
+        raise MumbleError(f"The format {problem}. Use " + ", ".join("{%s}" % n for n in names) + ".")
 
 
 def sanitize_username(name: str) -> str:
@@ -98,7 +119,50 @@ def sanitize_username(name: str) -> str:
     return name[:USERNAME_MAX]
 
 
-def username_taken(name: str, exclude_user: MumbleUser | None = None) -> bool:
+def reserved_names(s: MumbleSettings | None = None) -> set[str]:
+    """The login names kept for the Mumble server's own registered users, lower-cased, also as a login name here
+    would spell them (spaces as underscores)."""
+    s = s or MumbleSettings.load()
+    names = {n.lower() for n in ALWAYS_RESERVED} | {str(n).strip().lower() for n in (s.reserved_names or []) if str(n).strip()}
+    return names | {sanitize_username(n) for n in names} - {""}
+
+
+def is_reserved(name: str, s: MumbleSettings | None = None) -> bool:
+    return (name or "").strip().lower() in reserved_names(s)
+
+
+def _server_name_key(name: str) -> str:
+    return "mumble:server-name:" + hashlib.sha256(name.strip().lower().encode()).hexdigest()
+
+
+def remember_server_name(name: str) -> None:
+    """Someone logged in (or tried) with a name this site doesn't know: likely one of the Mumble server's own users."""
+    cache.set(_server_name_key(name), 1, timeout=SERVER_NAME_KEEP)
+
+
+def used_on_server(name: str) -> bool:
+    return bool(name) and cache.get(_server_name_key(name)) is not None
+
+
+def clean_reserved_names(names: list[str]) -> list[str]:
+    """The names an admin keeps for the Mumble server: trimmed, without repeats (whatever the case)."""
+    out, seen = [], set()
+    for n in names:
+        n = " ".join(str(n).split())
+        if not n or n.lower() in seen:
+            continue
+        if len(n) > USERNAME_MAX:
+            raise MumbleError(f"A reserved name has at most {USERNAME_MAX} characters")
+        seen.add(n.lower())
+        out.append(n)
+    if len(out) > RESERVED_MAX:
+        raise MumbleError(f"Reserve at most {RESERVED_MAX} names")
+    return out
+
+
+def username_taken(name: str, exclude_user: MumbleUser | None = None, reserved: set[str] | None = None) -> bool:
+    if name.lower() in (reserved if reserved is not None else reserved_names()):
+        return True
     members = MumbleUser.objects.filter(username__iexact=name)
     if exclude_user is not None:
         members = members.exclude(pk=exclude_user.pk)
@@ -107,8 +171,8 @@ def username_taken(name: str, exclude_user: MumbleUser | None = None) -> bool:
 
 def unique_username(base: str) -> str:
     base = sanitize_username(base) or "pilot"
-    name, n = base, 1
-    while username_taken(name):
+    name, n, reserved = base, 1, reserved_names()
+    while username_taken(name, reserved=reserved):
         n += 1
         name = f"{base[: USERNAME_MAX - len(str(n)) - 1]}_{n}"
     return name
@@ -137,8 +201,11 @@ def desired_groups(user, mappings: list[GroupMapping] | None = None) -> list[str
         return []
     if mappings is None:
         mappings = list(GroupMapping.objects.all())
-    group_ids = set(user.groups.values_list("pk", flat=True))
-    return sorted({m.mumble_group for m in mappings if (m.group_id and m.group_id in group_ids) or (m.state_id and m.state_id == user.state_id)})
+    return _mapped(mappings, set(user.groups.values_list("pk", flat=True)), user.state_id)
+
+
+def _mapped(mappings: list[GroupMapping], group_ids: set[int], state_id: int | None) -> list[str]:
+    return sorted({m.mumble_group for m in mappings if (m.group_id and m.group_id in group_ids) or (m.state_id and m.state_id == state_id)})
 
 
 def generate_password() -> str:
@@ -281,6 +348,9 @@ def authenticate(name: str, password: str = "", certhash: str = "", strong: bool
     name = (name or "").strip()
     if not name:
         return {"result": "reject"}
+    if is_reserved(name, s):
+        # One of the Mumble server's own users: only the server decides, even if an account here had the name first.
+        return {"result": "fallthrough"}
     certhash = (certhash or "").strip().lower()
     acct = (MumbleUser.objects.filter(username__iexact=name)
             .select_related("user__main_character__corporation", "user__main_character__alliance", "user__state").first())
@@ -320,6 +390,7 @@ def authenticate(name: str, password: str = "", certhash: str = "", strong: bool
         temp.last_login_at = timezone.now()
         temp.save(update_fields=["last_login_at"])
         return {"result": "ok", "id": TEMP_ID_OFFSET + temp.pk, "name": temp.display_name, "groups": list(temp.link.groups), "kind": "temp"}
+    remember_server_name(name)
     return {"result": "fallthrough"}
 
 
@@ -363,10 +434,16 @@ def check_sessions(ids: list[int]) -> dict:
     seconds with the Mumble user ids it sees (logins are only checked when someone connects, so without this a member
     who lost access, or a guest whose link ended, would stay on comms until they left by themselves).
 
+    Mumble groups are handed out at login and the server keeps them for the whole session, so a member who lost one
+    of the groups they got then (left Leadership, say) is disconnected too: connecting again gives the groups they
+    have now. Gaining a group doesn't disconnect anyone; it comes with the next login.
+
     ``end``: ids to disconnect, each with a reason to show them. ``unknown``: member ids without an account here
     (deleted, or one of the Mumble server's own registered users: the authenticator only disconnects those it let
     in itself). Everyone else may stay.
     """
+    from django.contrib.auth import get_user_model
+
     ids = {int(i) for i in ids if int(i) > 0}
     member_ids = {i for i in ids if i < TEMP_ID_OFFSET}
     temp_ids = {i - TEMP_ID_OFFSET for i in ids if i >= TEMP_ID_OFFSET}
@@ -374,10 +451,18 @@ def check_sessions(ids: list[int]) -> dict:
     unknown = set(member_ids)
     accounts = list(MumbleUser.objects.filter(user_id__in=member_ids).select_related("user"))
     allowed = _users_with_access([a.user for a in accounts])
+    mappings = list(GroupMapping.objects.all()) if accounts else []
+    in_groups: dict[int, set[int]] = {}
+    if mappings:
+        through = get_user_model().groups.through
+        for uid, gid in through.objects.filter(user_id__in=[a.user_id for a in accounts]).values_list("user_id", "group_id"):
+            in_groups.setdefault(uid, set()).add(gid)
     for acct in accounts:
         unknown.discard(acct.user_id)
         if acct.user_id not in allowed:
             end[acct.user_id] = "You no longer have access to this Mumble server"
+        elif set(acct.groups or []) - set(_mapped(mappings, in_groups.get(acct.user_id, set()), acct.user.state_id)):
+            end[acct.user_id] = "Your Mumble groups changed; connect again"
     temps = {t.pk: t for t in TempUser.objects.filter(pk__in=temp_ids).select_related("link__created_by")}
     for pk in temp_ids:
         temp = temps.get(pk)
@@ -388,7 +473,7 @@ def check_sessions(ids: list[int]) -> dict:
 
 def name_to_id(name: str) -> int | None:
     name = (name or "").strip()
-    if not name:
+    if not name or is_reserved(name):
         return None
     acct = MumbleUser.objects.filter(username__iexact=name).first()
     if acct is not None:
@@ -458,8 +543,11 @@ def redeem_temp_link(link: TempLink, name: str, ip: str | None, s: MumbleSetting
     name = " ".join((name or "").split())[:60]
     if len(name) < 2:
         raise MumbleError("Enter the name you want to use (at least 2 characters)")
-    if not sanitize_username(name):
+    login = sanitize_username(name)
+    if not login:
         raise MumbleError("Use letters or digits in the name")
+    if name_belongs_to_someone(name, login, s):
+        raise MumbleError("That name belongs to someone on this Mumble server; pick another")
     password = generate_password()
     try:
         with transaction.atomic():
@@ -476,6 +564,21 @@ def redeem_temp_link(link: TempLink, name: str, ip: str | None, s: MumbleSetting
     bus.emit("mumble.temp_access_used", link=link.label, username=temp.username, user_id=link.created_by_id,
              summary=f"{temp.display_name} got temporary Mumble access through {link.label}")
     return temp, password
+
+
+def name_belongs_to_someone(name: str, login: str, s: MumbleSettings) -> bool:
+    """A guest may not take a name kept for the Mumble server's own users (or one seen logging in there), a member's
+    login name, or the name of a member's character (which their login would be made from): it would take over
+    their logins, or look like them."""
+    if is_reserved(name, s) or is_reserved(login, s) or used_on_server(name) or used_on_server(login):
+        return True
+    if MumbleUser.objects.filter(username__iexact=login).exists():
+        return True
+    spelled = {name, login, login.replace("_", " ")}
+    query = Q()
+    for n in spelled:
+        query |= Q(name__iexact=n)
+    return Character.objects.filter(query).exists()
 
 
 def temp_user_out(temp: TempUser) -> dict:

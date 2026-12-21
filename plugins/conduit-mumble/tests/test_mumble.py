@@ -325,8 +325,10 @@ def test_guest_names_cant_take_a_members_login(setup, host, api_client, client):
     create(api_client, pilot)
     link = make_link(api_client, host).json()
     token = link["url"].rsplit("/", 1)[1]
-    guest = client.post(f"/api/public/p/mumble/temp/{token}", {"name": "Pilot One"}, content_type="application/json").json()
-    assert guest["username"] == "Pilot_One_2"
+    for name in ("Pilot One", "pilot_one", "PILOT ONE"):
+        resp = client.post(f"/api/public/p/mumble/temp/{token}", {"name": name}, content_type="application/json")
+        assert resp.status_code == 400 and "belongs to someone" in resp.json()["detail"], name
+    assert not TempUser.objects.exists()
     assert client.post(f"/api/public/p/mumble/temp/{token}", {"name": "!"}, content_type="application/json").status_code == 400
 
 
@@ -654,3 +656,117 @@ def test_temp_link_numbers_must_make_sense(host, api_client):
         with pytest.raises(services.MumbleError):
             services.create_temp_link(host, "x", hours)
     assert make_link(api_client, host, max_uses=10**12).status_code == 400
+
+
+# --- groups taken away while connected ---------------------------------------------------------------------------
+
+
+def test_losing_a_mumble_group_while_connected_ends_the_session(setup, api_client, client, authenticator, corp):
+    """Mumble keeps the groups a session got at login until it ends: someone removed from a group mapped to one has to
+    connect again, or they would keep its channels and rights. Gaining a group disconnects nobody."""
+    from conduit.access.groups import remove_member
+
+    pilot, caps = setup
+    other = make_user(90000002, "Pilot Two", corporation=corp)
+    other.user_permissions.add(Permission.objects.get(codename="access_mumble"))
+    add_member(pilot, caps, "admin")
+    password = create(api_client, pilot)["password"]
+    other_password = create(api_client, other)["password"]
+    assert login(client, authenticator, "Pilot_One", password)["groups"] == ["capitals", "member"]
+    assert login(client, authenticator, "Pilot_Two", other_password)["groups"] == ["member"]
+
+    def check(ids):
+        return authenticator(client, "post", "/sessions/check", {"ids": ids, "version": "1.1.0"}).json()
+
+    assert check([pilot.pk, other.pk]) == {"end": [], "unknown": []}
+    add_member(other, caps, "admin")  # comes with their next login
+    assert check([pilot.pk, other.pk]) == {"end": [], "unknown": []}
+    remove_member(pilot, caps, "admin")
+    answer = check([pilot.pk, other.pk])
+    assert [row["id"] for row in answer["end"]] == [pilot.pk] and "connect again" in answer["end"][0]["reason"]
+    # Connecting again gives the groups they have now, and they may stay.
+    assert login(client, authenticator, "Pilot_One", password)["groups"] == ["member"]
+    assert check([pilot.pk, other.pk]) == {"end": [], "unknown": []}
+    # A mapping taken away counts too.
+    GroupMapping.objects.filter(state=pilot.state).delete()
+    assert [row["id"] for row in check([pilot.pk, other.pk])["end"]] == [pilot.pk, other.pk]
+
+
+# --- names kept for the Mumble server ------------------------------------------------------------------------------
+
+
+def test_names_kept_for_the_mumble_server(setup, host, manager, api_client, client, authenticator):
+    """SuperUser and the names an admin keeps for the server's own registered users can't be taken by a guest or a new
+    account, and logins with them always go to the Mumble server."""
+    api_client.force_login(manager)
+    st = api_client.call("get", "/api/p/mumble/admin").json()["settings"]
+    body = {k: st[k] for k in ("host", "port", "server_name", "username_format", "display_format", "allow_cert_auth", "temp_enabled",
+                               "temp_group", "temp_display_format", "temp_max_hours")}
+    resp = api_client.call("put", "/api/p/mumble/admin/settings", {**body, "reserved_names": [" ServerAdmin ", "serveradmin", "Old Boss"]})
+    assert resp.status_code == 200, resp.content
+    assert resp.json()["settings"]["reserved_names"] == ["ServerAdmin", "Old Boss"]
+    # A page that doesn't send them (an older one) keeps them.
+    assert api_client.call("put", "/api/p/mumble/admin/settings", body).json()["settings"]["reserved_names"] == ["ServerAdmin", "Old Boss"]
+    assert api_client.call("put", "/api/p/mumble/admin/settings", {**body, "reserved_names": ["x" * 61]}).status_code == 400
+
+    link = make_link(api_client, host).json()
+    token = link["url"].rsplit("/", 1)[1]
+    for name in ("ServerAdmin", "SERVERADMIN", "SuperUser", "superuser", "Old Boss", "old_boss"):
+        cache.clear()  # the public page is rate limited
+        resp = client.post(f"/api/public/p/mumble/temp/{token}", {"name": name}, content_type="application/json")
+        assert resp.status_code == 400 and "belongs to someone" in resp.json()["detail"], name
+    assert not TempUser.objects.exists()
+    for name in ("ServerAdmin", "superuser", "SuperUser"):
+        assert login(client, authenticator, name, "murmur-pw") == {"result": "fallthrough"}
+        assert authenticator(client, "get", f"/users/by-name?name={name}").status_code == 404
+    # New accounts never get one: they get the next free name.
+    assert services.unique_username("ServerAdmin") == "ServerAdmin_2"
+    assert services.unique_username("superuser") == "superuser_2"
+
+
+def test_a_name_reserved_later_goes_back_to_the_mumble_server(setup, host, api_client, client, authenticator):
+    """A guest who got a name before the admin kept it for the server no longer gets in with it: the server decides."""
+    link = make_link(api_client, host).json()
+    token = link["url"].rsplit("/", 1)[1]
+    guest = client.post(f"/api/public/p/mumble/temp/{token}", {"name": "ServerAdmin"}, content_type="application/json").json()
+    assert login(client, authenticator, "ServerAdmin", guest["password"])["result"] == "ok"
+    MumbleSettings.objects.update(reserved_names=["ServerAdmin"])
+    assert login(client, authenticator, "serveradmin", guest["password"]) == {"result": "fallthrough"}
+    for _ in range(12):
+        login(client, authenticator, "ServerAdmin", "wrong")  # nothing here to lock either
+    assert login(client, authenticator, "ServerAdmin", "murmur-pw") == {"result": "fallthrough"}
+
+
+# --- name formats ---------------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("field,fmt", [("display_format", "{character:>100000000}"), ("username_format", "{character!r}"),
+                                       ("display_format", "{character.__class__}"), ("temp_display_format", "{name:{name}}"),
+                                       ("temp_display_format", "{name[0]}"), ("display_format", "{}")])
+def test_name_formats_take_plain_placeholders_only(manager, api_client, field, fmt):
+    """Field widths and the like would build huge strings at every login."""
+    api_client.force_login(manager)
+    body = {"host": "voice.example.com", "port": 64738, "username_format": "{character}", "display_format": "[{corp_ticker}] {character}",
+            "temp_display_format": "[TEMP] {name}", "temp_group": "temp", "temp_max_hours": 48}
+    resp = api_client.call("put", "/api/p/mumble/admin/settings", {**body, field: fmt})
+    assert resp.status_code == 400, fmt
+    assert MumbleSettings.load().display_format == "[{corp_ticker}] {character}"
+
+
+def test_a_stored_format_with_a_width_falls_back_to_the_name(setup):
+    pilot, _ = setup
+    MumbleSettings.objects.update(display_format="{character:>100000000}")
+    assert services.display_name_for(pilot) == "Pilot One"
+    MumbleSettings.objects.update(display_format="[{corp_ticker}] {character}")
+    assert services.display_name_for(pilot) == "[TCORP] Pilot One"
+
+
+def test_a_name_seen_logging_in_on_the_mumble_server_cant_be_taken(setup, host, api_client, client, authenticator):
+    """Without the admin listing them: a name that went to the Mumble server's own users is remembered for a while."""
+    assert login(client, authenticator, "ServerAdmin", "murmur-pw") == {"result": "fallthrough"}
+    link = make_link(api_client, host).json()
+    token = link["url"].rsplit("/", 1)[1]
+    resp = client.post(f"/api/public/p/mumble/temp/{token}", {"name": "serveradmin"}, content_type="application/json")
+    assert resp.status_code == 400 and "belongs to someone" in resp.json()["detail"]
+    assert login(client, authenticator, "ServerAdmin", "murmur-pw") == {"result": "fallthrough"}
+    assert client.post(f"/api/public/p/mumble/temp/{token}", {"name": "Jane Doe"}, content_type="application/json").status_code == 200

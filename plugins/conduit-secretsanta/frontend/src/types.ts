@@ -68,7 +68,7 @@ export interface Organiser {
   drawn_at: string | null;
   published_at: string | null;
   ended_at: string | null;
-  participants: (Person & { character: Char | null; joined_at: string; has_wishlist: boolean; sent_at: string | null; received_at: string | null })[];
+  participants: (Person & { character: Char | null; joined_at: string; has_wishlist: boolean; sent: boolean; received_at: string | null })[];
   exclusions: { id: number; first: number; second: number }[];
   sent: number;
   received: number;

@@ -195,7 +195,9 @@ def organiser_view(event: SantaEvent) -> dict:
                 "character": _receiver(p),
                 "joined_at": p.joined_at.isoformat(),
                 "has_wishlist": bool(p.wishlist.strip()),
-                "sent_at": _iso(p.sent_at),
+                # Only whether: an organiser who takes part would find their own santa by matching the time to their
+                # gift's, without the audited reveal.
+                "sent": p.sent_at is not None,
                 # Whether the gift this person should get arrived, without saying who sent it.
                 "received_at": _iso(got.get(p.pk)),
             }

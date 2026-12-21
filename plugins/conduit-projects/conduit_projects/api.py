@@ -189,7 +189,7 @@ class ItemIn(Schema):
 def add_item(request, project_id: int, payload: ItemIn):
     _manager(request)
     p = _run(services.project_for, request.user, project_id)
-    _run(services.add_item, p, payload.type_id, payload.quantity, payload.points_per_unit, payload.isk_per_unit)
+    _run(services.add_item, p, payload.type_id, payload.quantity, payload.points_per_unit, payload.isk_per_unit, by=request.user)
     return services.project_out(p, request.user)
 
 
@@ -218,7 +218,7 @@ class ItemUpdateIn(Schema):
 def update_item(request, item_id: int, payload: ItemUpdateIn):
     _manager(request)
     item = _item(request, item_id)
-    _run(services.update_item, item, payload.quantity, payload.points_per_unit, payload.isk_per_unit)
+    _run(services.update_item, item, payload.quantity, payload.points_per_unit, payload.isk_per_unit, by=request.user)
     return services.project_out(item.project, request.user)
 
 

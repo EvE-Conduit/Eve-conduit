@@ -220,7 +220,7 @@ function ChecksPanel({ data, onChange }: { data: RequestInfo; onChange: (d: Requ
         {c.blacklist?.available
           ? row("Blacklist (characters, corps, alliances)",
               c.blacklist.matches ? (
-                <button type="button" className="underline" onClick={() => api.get<typeof evidence>(`${BASE}/requests/${data.id}/checks/blacklist`).then(setEvidence)}>
+                <button type="button" className="underline" onClick={() => api.get<typeof evidence>(`${BASE}/requests/${data.id}/checks/blacklist`).then(setEvidence, (e: Error) => toast.error(e.message))}>
                   {c.blacklist.matches} match{c.blacklist.matches === 1 ? "" : "es"}{c.blacklist.banned ? `, ${c.blacklist.banned} banned` : ""} · open
                 </button>
               ) : "No matches",
@@ -337,7 +337,15 @@ function VetterRequest({ data, onChange }: { data: RequestInfo; onChange: (d: Re
           </Card>
         </div>
         <div className="space-y-6">
-          <ChecksPanel data={data} onChange={onChange} />
+          {data.took_part === false ? (
+            <Card>
+              <CardHeader title="Waiting for them to take part" description={user.corporation ? `Main character in ${user.corporation}.` : undefined} />
+              <CardBody className="text-sm text-muted">
+                They were invited and haven't answered or written yet. Their characters, the checks and the requirements show
+                once they do, and only then are they put in the Candidate group and can the request be voted on.
+              </CardBody>
+            </Card>
+          ) : <ChecksPanel data={data} onChange={onChange} />}
           {(data.requirements ?? []).length > 0 && (
             <Card>
               <CardHeader title="Requirements" description="Checked now, against their synced data." />
@@ -354,7 +362,7 @@ function VetterRequest({ data, onChange }: { data: RequestInfo; onChange: (d: Re
               </ul>
             </Card>
           )}
-          <Card>
+          {data.took_part !== false && <Card>
             <CardHeader title={open ? `Characters · ${data.characters?.length ?? 0}` : "Characters"} description={open ? "Their character sheets are open to this program's vetters while the request is open." : undefined} />
             {open ? (
               <ul className="divide-y divide-border">
@@ -372,7 +380,7 @@ function VetterRequest({ data, onChange }: { data: RequestInfo; onChange: (d: Re
             ) : (
               <CardBody className="text-sm text-muted">Shown only while the request is open, like their character sheets.</CardBody>
             )}
-          </Card>
+          </Card>}
           {(data.history ?? []).length > 0 && (
             <Card>
               <CardHeader title="Earlier requests" description="And why they ended." />

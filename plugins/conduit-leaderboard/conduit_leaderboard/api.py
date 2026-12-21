@@ -103,7 +103,7 @@ def get_settings(request):
 class SettingsIn(Schema):
     categories: list[str] = []
     corporations: list[int] = []
-    show_characters: bool = True
+    show_characters: bool = False
     places: int = 25
     medals: bool = True
 

@@ -117,8 +117,13 @@ def _check_new_groups(groups, by) -> None:
             raise RecruitError(f"Only someone who manages access, or a leader of {g.name}, can put that group on a form", 403)
 
 
-def group_refusal(group, user) -> str:
-    """Why accepting can't add ``user`` to ``group`` right now (the same checks the core's "add member" makes), or ""."""
+def group_refusal(group, user, by=None) -> str:
+    """Why accepting can't add ``user`` to ``group`` right now (the same checks the core's "add member" makes), or "".
+
+    Like a leader adding someone, the group's own requirements must pass; only someone who manages access may add a
+    person who doesn't meet them."""
+    from conduit.access import groups as access_groups
+
     profile = _profile(group)
     if profile is None:
         return ""
@@ -126,6 +131,10 @@ def group_refusal(group, user) -> str:
         return "it's a smart group, filled by its rules"
     if not profile.allows(user):
         return "their state isn't allowed in this group"
+    if by is None or not by.has_perm("site.manage_access"):
+        problems = access_groups.failed_requirements(user, profile)
+        if problems:
+            return "they don't meet the group's requirements: " + "; ".join(problems)
     return ""
 
 
@@ -426,7 +435,7 @@ def decide(app: Application, by, accept: bool, message: str = "", request=None) 
     if accept:
         for group in app.form.accept_groups.all():
             # The group's own rules hold here too: accepted as a guest, they can't be in a members-only group yet.
-            reason = group_refusal(group, app.user)
+            reason = group_refusal(group, app.user, by)
             if reason:
                 skipped.append({"group": group.name, "reason": reason})
                 continue

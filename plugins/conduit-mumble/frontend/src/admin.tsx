@@ -98,9 +98,15 @@ function SetupTab({ data }: { data: Admin }) {
     temp_group: s.temp_group,
     temp_display_format: s.temp_display_format,
     temp_max_hours: String(s.temp_max_hours),
+    reserved_names: s.reserved_names.join(", "),
   });
   const save = useMutation({
-    mutationFn: () => api.put<Admin>(`${BASE}/admin/settings`, { ...form, port: Number(form.port), temp_max_hours: Number(form.temp_max_hours) }),
+    mutationFn: () => api.put<Admin>(`${BASE}/admin/settings`, {
+        ...form,
+        port: Number(form.port),
+        temp_max_hours: Number(form.temp_max_hours),
+        reserved_names: form.reserved_names.split(",").map((n) => n.trim()).filter(Boolean),
+      }),
     onSuccess: (d) => {
       qc.setQueryData(KEY, d);
       qc.invalidateQueries({ queryKey: ["mumble", "me"] });
@@ -141,6 +147,12 @@ function SetupTab({ data }: { data: Admin }) {
                 </Field>
               </div>
               <p className="text-xs text-subtle">Placeholders: {"{character}"} {"{corp_ticker}"} {"{corp}"} {"{alliance_ticker}"} {"{alliance}"}.</p>
+              <Field
+                label="Names kept for the Mumble server"
+                hint="Users registered on the Mumble server itself, separated by commas (SuperUser always is). Their logins go to the server; guests and new accounts can't take these names."
+              >
+                <Input value={form.reserved_names} onChange={(e) => set({ reserved_names: e.target.value })} placeholder="ServerAdmin, Bot" className="font-mono" />
+              </Field>
               <div className="border border-border px-3">
                 <SwitchRow
                   label="Remember client certificates"

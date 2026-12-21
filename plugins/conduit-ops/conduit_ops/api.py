@@ -30,6 +30,9 @@ def month(request, month: str):
         first = date.fromisoformat(f"{month}-01")
     except ValueError:
         raise HttpError(400, "Give the month as YYYY-MM") from None
+    # The calendar works out the next month too: year 9999 has none.
+    if not 2000 <= first.year <= 2999:
+        raise HttpError(400, "Give a month between 2000 and 2999")
     return services.month(request.user, first)
 
 

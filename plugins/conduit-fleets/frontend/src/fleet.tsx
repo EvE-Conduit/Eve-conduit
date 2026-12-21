@@ -99,7 +99,7 @@ export function FleetPage() {
                           <Avatar src={f.character.portrait} name={f.character.name} size="xs" />
                           <div className="min-w-0">
                             <div className="truncate text-sm font-medium">{f.character.name}</div>
-                            <div className="truncate text-xs text-subtle">{f.member ? (f.member.name !== f.character.name ? f.member.name : "") : "not registered"}</div>
+                            <div className="truncate text-xs text-subtle">{f.member ? (f.member.name !== f.character.name ? f.member.name : "") : f.member_hidden ? "" : "not registered"}</div>
                           </div>
                         </div>
                       </Td>
@@ -310,7 +310,7 @@ function AddPilot({ fleetId, onAdded }: { fleetId: number; onAdded: (d: FleetDet
   }, [q]);
   const { data, isLoading } = useQuery({
     queryKey: ["fleets", "candidates", fleetId, dq],
-    queryFn: () => api.get<{ id: number; name: string; portrait: string; member: string }[]>(`${BASE}/${fleetId}/candidates?q=${encodeURIComponent(dq)}`),
+    queryFn: () => api.get<{ id: number; name: string; portrait: string; member: string | null }[]>(`${BASE}/${fleetId}/candidates?q=${encodeURIComponent(dq)}`),
     enabled: dq.length >= 2,
   });
   const add = useMutation({
@@ -330,7 +330,7 @@ function AddPilot({ fleetId, onAdded }: { fleetId: number; onAdded: (d: FleetDet
               {data.map((c) => (
                 <li key={c.id} className="flex items-center gap-2.5 px-2 py-1 hover:bg-hover">
                   <Avatar src={c.portrait} name={c.name} size="xs" />
-                  <span className="min-w-0 flex-1 truncate text-sm">{c.name}<span className="text-xs text-subtle"> · {c.member}</span></span>
+                  <span className="min-w-0 flex-1 truncate text-sm">{c.name}{c.member && <span className="text-xs text-subtle"> · {c.member}</span>}</span>
                   <Button size="xs" variant="subtle" loading={add.isPending && add.variables === c.id} onClick={() => add.mutate(c.id)}><Plus /> Add</Button>
                 </li>
               ))}

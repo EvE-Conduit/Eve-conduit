@@ -9,8 +9,9 @@ class LeaderboardSettings(models.Model):
     categories = models.JSONField(default=list, blank=True)
     #: Corporation ids whose members compete; empty means every member, whatever their corporation.
     corporations = models.JSONField(default=list, blank=True)
-    #: Show which of a member's characters earned the score (otherwise only the member's total).
-    show_characters = models.BooleanField(default=True)
+    #: Show which of a member's characters earned the score (otherwise only the member's total). Even when on, a
+    #: viewer only sees mains and the characters whose sheets they may open: a board isn't a list of who owns which alt.
+    show_characters = models.BooleanField(default=False)
     #: How many places a board shows.
     places = models.PositiveSmallIntegerField(default=25)
     #: Hand out medals to the top three of each category when a month ends.

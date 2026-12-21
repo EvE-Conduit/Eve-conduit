@@ -14,6 +14,8 @@ class StoreSettings(models.Model):
     mentor_points = models.PositiveIntegerField(default=0)
     #: Industry Projects sets the points per delivery itself; this only switches it off.
     projects_enabled = models.BooleanField(default=True)
+    #: The most points one member gets from industry projects in a calendar month (EVE time). 0: no limit.
+    projects_monthly_cap = models.PositiveIntegerField(default=100_000)
 
     class Meta:
         verbose_name_plural = "Store settings"

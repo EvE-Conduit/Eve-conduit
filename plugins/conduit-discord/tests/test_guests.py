@@ -14,6 +14,7 @@ from django.utils import timezone
 from conduit.audit.models import AuditEvent
 from conduit_discord import discord_api, guests
 from conduit_discord.models import DiscordAccount, DiscordSettings, Guest, GuestLink
+from conduit_discord.services import LinkError
 from tests.conftest import make_user
 
 from test_discord import BOT, GUILD, ME, R_CAPS, R_HIGH, FakeDiscord, link as link_member, setup  # noqa: F401
@@ -610,3 +611,11 @@ def test_the_two_roles_have_to_differ(two_roles, discord, api_client):
     DiscordSettings.objects.update(guest_temp_role_id="400000000000000077")
     assert any("temporary role" in p for p in api_client.call("post", f"{BASE}/admin/check").json()["problems"])
     assert put(temp_role_id="").json()["settings"]["guest_temp_role_id"] == ""
+
+
+def test_guest_names_take_plain_placeholders_only():
+    assert guests.guest_nickname("{name:>100000000}", "Jane") is None
+    for fmt in ("{name:>9}", "{name!r}", "{name.upper}", "{name}{"):
+        with pytest.raises(LinkError):
+            guests.check_nickname_format(fmt)
+    guests.check_nickname_format("[GUEST] {name}")

@@ -388,6 +388,26 @@ def _strip(row: dict, show_characters: bool) -> dict:
     return row if show_characters else {**row, "characters": []}
 
 
+def _visible_characters(rows: list[dict], viewer) -> list[dict]:
+    """Each row with only the characters the viewer may know belong to that member: their main (which the row names
+    anyway), their own characters, and characters whose sheets the viewer may open."""
+    from conduit.sheet.access import can_view, viewable_characters
+
+    ids = {c["id"] for r in rows for c in r["characters"]}
+    if not ids:
+        return rows
+    chars = {c.pk: c for c in Character.objects.filter(pk__in=ids).select_related("user")}
+    reach = set(viewable_characters(viewer).filter(pk__in=ids).values_list("pk", flat=True))
+
+    def ok(cid: int) -> bool:
+        c = chars.get(cid)
+        if c is None or c.user_id is None:
+            return False
+        return cid in reach or c.user.main_character_id == cid or can_view(viewer, c)
+
+    return [{**r, "characters": [c for c in r["characters"] if ok(c["id"])]} for r in rows]
+
+
 def board(category: Category, period: Period, viewer, corporation: int | None = None, settings: LeaderboardSettings | None = None) -> dict:
     """One category's board: the top places, and the viewer's own row wherever they are."""
     settings = settings or LeaderboardSettings.load()
@@ -399,7 +419,7 @@ def board(category: Category, period: Period, viewer, corporation: int | None = 
         "places": settings.places,
         "participants": len(rows),
         "total": sum(r["score"] for r in rows),
-        "entries": [_strip(r, settings.show_characters) for r in rows[:settings.places]],
+        "entries": _visible_characters([_strip(r, settings.show_characters) for r in rows[:settings.places]], viewer),
         # Members always see their own characters' share.
         "me": mine,
         "hidden": mine is None and is_hidden(viewer),

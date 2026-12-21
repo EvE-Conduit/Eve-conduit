@@ -8,7 +8,7 @@ see only the programs whose vetter group they are in; every request route checks
 from conduit.permissions import require_perm
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404
 from ninja import Router, Schema
 from ninja.errors import HttpError
@@ -141,7 +141,11 @@ def queue(request, status: str = "open", program: int | None = None, q: str = ""
     elif status in Request.Status.values:
         qs = qs.filter(status=status)
     if q.strip():
-        qs = qs.filter(user__characters__name__icontains=q.strip()).distinct()
+        # By main character name. Other characters' names only find open requests the person has taken part in, while
+        # their characters are shown anyway: otherwise the search would say who owns any alt.
+        q = q.strip()
+        alts = Q(status__in=Request.OPEN_STATES, user__characters__name__icontains=q) & services.took_part_q()
+        qs = qs.filter(Q(user__main_character__name__icontains=q) | alts).distinct()
     counts = dict(base.values_list("status").annotate(n=Count("id")))
     return {
         "items": [services.request_out(r, request.user) for r in qs[:500]],
@@ -185,7 +189,7 @@ def people(request, program_id: int, q: str = ""):
     p = get_object_or_404(Program, pk=program_id)
     if not services.is_vetter(request.user, p):
         raise HttpError(404, "Not found")
-    return services.find_people(q, request.user)
+    return services.find_people(q, request.user, p)
 
 
 class InviteIn(Schema):

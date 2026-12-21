@@ -26,12 +26,12 @@ def setup(db):
     ItemType.objects.create(id=TRITANIUM, group_id=18, name="Tritanium", published=True)
     ItemType.objects.create(id=PYERITE, group_id=18, name="Pyerite", published=True)
     boss = make_user(90000100, "Boss Builder")
-    boss.user_permissions.add(Permission.objects.get(content_type__app_label="projects", codename="manage_projects"))
+    boss.user_permissions.add(*Permission.objects.filter(content_type__app_label="projects", codename__in=["manage_projects", "award_points"]))
     boss = type(boss).objects.get(pk=boss.pk)
     pilot = make_user(90000101, "Pilot Hammer")
     other = make_user(90000102, "Pilot Anvil")
     project = services.save_project(None, {"name": "Deployment doctrine", "location": "Staging Keepstar", "notify": False}, boss)
-    item = services.add_item(project, HURRICANE, 20, points_per_unit=10, isk_per_unit=1000000)
+    item = services.add_item(project, HURRICANE, 20, points_per_unit=10, isk_per_unit=1000000, by=boss)
     return project, item, boss, pilot, other
 
 
@@ -200,7 +200,7 @@ def test_points_are_bounded_and_capped_per_delivery(setup, api_client):
         resp = api_client.call("put", f"/api/p/projects/items/{item.pk}", {"quantity": 20, "points_per_unit": 10, "isk_per_unit": 0,
                                                                               **bad})
         assert resp.status_code == 400, bad
-    big = services.add_item(project, TRITANIUM, services.MAX_QUANTITY, points_per_unit=services.MAX_POINTS)
+    big = services.add_item(project, TRITANIUM, services.MAX_QUANTITY, points_per_unit=services.MAX_POINTS, by=boss)
     c = services.claim(big, pilot, services.MAX_QUANTITY)
     services.deliver(c, pilot)
     services.confirm(c, boss)
@@ -222,11 +222,11 @@ def test_confirm_needs_a_delivery_on_an_open_project(setup):
 def test_points_per_unit_cannot_change_under_a_waiting_delivery(setup):
     project, item, boss, pilot, other = setup
     c = services.claim(item, pilot, 5)
-    services.update_item(item, 20, 50, 0)  # only claimed: fine
+    services.update_item(item, 20, 50, 0, by=boss)  # only claimed: fine
     services.deliver(c, pilot)
     with pytest.raises(services.ProjectError, match="waiting for a manager"):
-        services.update_item(item, 20, 5000, 0)
-    services.update_item(item, 25, 50, 0)  # the quantity can still change
+        services.update_item(item, 20, 5000, 0, by=boss)
+    services.update_item(item, 25, 50, 0, by=boss)  # the quantity can still change
     services.confirm(c, boss)
     assert services.contribution_points(Contribution.objects.get(pk=c.pk)) == 250
 
@@ -263,7 +263,7 @@ def test_projects_for_some_members_stay_out_of_public_webhooks(setup, api_client
     for name in ("projects.created_restricted", "projects.contribution_delivered_restricted", "projects.completed_restricted"):
         assert bus.is_private(name)
     emitted.clear()
-    part = services.add_item(secret, HURRICANE, 2, points_per_unit=10)
+    part = services.add_item(secret, HURRICANE, 2, points_per_unit=10, by=boss)
     c = services.claim(part, pilot, 2)
     services.deliver(c, pilot)
     services.confirm(c, boss)
@@ -314,3 +314,25 @@ def test_pasted_lists_have_limits(setup, api_client):
     api_client.force_login(boss)
     resp = api_client.call("post", f"/api/p/projects/projects/{project.pk}/items/paste", {"text": "Tritanium 5\n" * 20_000})
     assert resp.status_code == 400 and "too long" in resp.json()["detail"]
+
+
+def test_only_those_who_may_award_points_set_them(setup, api_client):
+    """Corp Store points are worth real ISK and assets: running projects isn't enough to set what an item pays."""
+    project, item, boss, pilot, other = setup
+    manager = make_user(90000103, "Plain Manager")
+    manager.user_permissions.add(Permission.objects.get(content_type__app_label="projects", codename="manage_projects"))
+    api_client.force_login(manager)
+    resp = api_client.call("post", f"/api/p/projects/projects/{project.pk}/items", {"type_id": TRITANIUM, "quantity": 1000, "points_per_unit": 1_000_000})
+    assert resp.status_code == 403 and "Corp Store points" in resp.json()["detail"]
+    resp = api_client.call("post", f"/api/p/projects/projects/{project.pk}/items/paste", {"text": "Pyerite 10", "points_per_unit": 5})
+    assert resp.status_code == 403
+    assert not project.items.filter(type_id__in=[TRITANIUM, PYERITE]).exists()
+    assert api_client.call("put", f"/api/p/projects/items/{item.pk}", {"quantity": 20, "points_per_unit": 11, "isk_per_unit": 0}).status_code == 403
+    # Without points, and lowering them, is fine.
+    assert api_client.call("post", f"/api/p/projects/projects/{project.pk}/items", {"type_id": TRITANIUM, "quantity": 1000}).status_code == 200
+    assert api_client.call("put", f"/api/p/projects/items/{item.pk}", {"quantity": 30, "points_per_unit": 10, "isk_per_unit": 0}).status_code == 200
+    assert api_client.call("put", f"/api/p/projects/items/{item.pk}", {"quantity": 30, "points_per_unit": 2, "isk_per_unit": 0}).status_code == 200
+    item.refresh_from_db()
+    assert item.points_per_unit == 2
+    with pytest.raises(services.ProjectError):
+        services.add_item(project, PYERITE, 5, points_per_unit=1)  # nobody named: refused too

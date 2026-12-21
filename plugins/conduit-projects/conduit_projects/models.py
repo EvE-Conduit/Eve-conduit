@@ -26,7 +26,10 @@ class Project(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
-        permissions = [("manage_projects", "Can run industry projects and confirm deliveries")]
+        permissions = [
+            ("manage_projects", "Can run industry projects and confirm deliveries"),
+            ("award_points", "Can set the Corp Store points industry project items pay"),
+        ]
 
     def __str__(self):
         return self.name

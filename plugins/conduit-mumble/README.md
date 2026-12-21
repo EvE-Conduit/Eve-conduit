@@ -29,7 +29,9 @@ login through the external API (`/api/v1/p/mumble/`, scope `p.mumble:auth`). The
 in, what to call them and which Mumble groups they're in, worked out right then from their groups and state, so
 changes on the site apply at the next connect. Names the site doesn't know fall through to the server's own users, so
 `SuperUser` keeps working. The authenticator (1.1.0 and newer) also asks the site every 30 seconds who of the people
-connected has to go, and disconnects members who lost access and guests whose link ended or was withdrawn.
+connected has to go, and disconnects members who lost access or one of their Mumble groups, and guests whose link
+ended or was withdrawn. Guests can't pick a member's name, `SuperUser`, or the names an admin keeps for the server's
+own users.
 
 - Login names are fixed when the account is made (letters, digits, `_`, `.` and `-`; unique across members and
   guests, without regard to case). The name shown in Mumble follows the main character at every login.

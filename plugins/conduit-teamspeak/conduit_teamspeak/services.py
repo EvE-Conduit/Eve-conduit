@@ -22,6 +22,7 @@ import contextlib
 import contextvars
 import logging
 import secrets
+import string
 import time
 from datetime import timedelta
 from urllib.parse import urlencode
@@ -75,19 +76,32 @@ def _values(user) -> dict:
     }
 
 
-def _format(fmt: str, values: dict, fallback: str) -> str:
+def format_problem(fmt: str, names) -> str:
+    """What's wrong with a name format, or "". Only plain placeholders are allowed: no widths, conversions or
+    attributes ({character:>100000000} would build a huge string every time a name is worked out)."""
     try:
-        out = fmt.format(**values)
-    except (KeyError, IndexError, ValueError):
-        out = fallback
+        fields = list(string.Formatter().parse(fmt))
+    except ValueError as exc:
+        return f"isn't a valid format ({exc})"
+    for _text, field, spec, conversion in fields:
+        if field is None:
+            continue
+        if field not in names:
+            return f"has an unknown placeholder: {{{field}}}"
+        if spec or conversion:
+            return f"may only use {{{field}}} as it is, without : or ! after the name"
+    return ""
+
+
+def _format(fmt: str, values: dict, fallback: str) -> str:
+    out = fallback if format_problem(fmt, values) else fmt.format(**values)
     return " ".join(out.replace("[]", "").split())
 
 
 def check_format(fmt: str) -> None:
-    try:
-        fmt.format(**{n: "" for n in PLACEHOLDERS})
-    except (KeyError, IndexError, ValueError) as exc:
-        raise TeamSpeakError(f"The format has an unknown placeholder: {exc}. Use " + ", ".join("{%s}" % n for n in PLACEHOLDERS) + ".") from None
+    problem = format_problem(fmt, PLACEHOLDERS)
+    if problem:
+        raise TeamSpeakError(f"The format {problem}. Use " + ", ".join("{%s}" % n for n in PLACEHOLDERS) + ".")
 
 
 def nickname_for(user, s: TeamSpeakSettings | None = None) -> str:

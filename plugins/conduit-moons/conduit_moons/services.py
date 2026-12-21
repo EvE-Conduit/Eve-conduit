@@ -77,10 +77,14 @@ def unsynced_corporations(month: date) -> set[int]:
     return ids - synced
 
 
-def removed_characters(month: date, activity: dict[int, float], names: dict[int, str]) -> list[dict]:
+def removed_characters(month: date, activity: dict[int, float], names: dict[int, str], added_late: dict | None = None) -> list[dict]:
     """Characters that mined in the month and nobody has registered now, but that were on a member's account and taken
     off it since the month began (removed by the member, or sold): ``activity`` is what each unregistered character
     mined, in ISK. Their tax is on nobody's bill, so whoever closes the month is told.
+
+    ``added_late`` maps characters registered now but added to their account during the month to (when, the owner):
+    what they mined before that is in ``activity`` too, and is on nobody's bill either (a new owner doesn't pay for the
+    old one's mining), so they are always listed, with or without a removal on record.
 
     This only warns. The audit log names who had the character, but it isn't an ownership history (a sold character
     leaves the same trace as one taken off to dodge the bill, and old events are cleared away), so nobody is billed
@@ -88,21 +92,27 @@ def removed_characters(month: date, activity: dict[int, float], names: dict[int,
     from conduit.accounts.models import User
     from conduit.audit.models import AuditEvent
 
+    added_late = added_late or {}
     found: dict[int, AuditEvent] = {}
     for e in AuditEvent.objects.filter(action="character.removed", at__gte=_at(month)).order_by("at"):
         cid = (e.details or {}).get("character_id")
-        if cid in activity:
-            found[cid] = e  # the latest removal
+        if cid in activity and (cid not in added_late or e.at <= added_late[cid][0]):
+            found[cid] = e  # the latest removal (before it was added again)
     owner_of = {cid: e.details.get("user_id") or e.details.get("impersonating") or (e.actor_id if e.actor_type == AuditEvent.Actor.USER else None)
                 for cid, e in found.items()}
     users = {u.pk: u for u in User.objects.filter(pk__in={o for o in owner_of.values() if o}).select_related("main_character")}
     out = []
-    for cid, e in found.items():
-        owner = users.get(owner_of[cid])
+    for cid in [*found, *(c for c in added_late if c not in found and c in activity)]:
+        e = found.get(cid)
+        owner = users.get(owner_of[cid]) if e else None
+        added = added_late.get(cid)
         out.append({
-            "character_id": cid, "name": names.get(cid) or e.details.get("name") or f"Character {cid}", "value": activity[cid],
-            "removed_at": e.at.isoformat(), "sold": bool(e.details.get("sold")),
+            "character_id": cid, "name": names.get(cid) or (e.details.get("name") if e else None) or f"Character {cid}",
+            "value": activity[cid],
+            "removed_at": e.at.isoformat() if e else None, "sold": bool(e.details.get("sold")) if e else False,
             "previous_owner": {"id": owner.pk, "name": owner.display_name} if owner else None,
+            "added_at": added[0].isoformat() if added else None,
+            "owner": {"id": added[1].pk, "name": added[1].display_name} if added else None,
         })
     return sorted(out, key=lambda r: -r["value"])
 
@@ -170,6 +180,13 @@ def ledger(month: date, user=None, viewer=None) -> dict:
     prices = {int(k): v for k, v in closed.prices.items()} if closed else prices_by_type(type_ids)
     types = dict(ItemType.objects.filter(pk__in=type_ids).values_list("id", "name"))
     characters = {c.pk: c for c in Character.objects.filter(pk__in={r.character_id for r in rows}).select_related("user__main_character")}
+    # Mining counts for a character's owner from the day (EVE time) they added it; what it mined before (bought, or
+    # added again) is on nobody's bill.
+    since = {cid: c.added_at.astimezone(UTC).date() for cid, c in characters.items()}
+    if user is not None:
+        rows = [r for r in rows if r.last_updated >= since[r.character_id]]
+    added_late = {r.character_id: characters[r.character_id].added_at for r in rows
+                  if r.character_id in characters and r.last_updated < since[r.character_id]}
     names = names_for({r.character_id for r in rows} - set(characters))
 
     members: dict[str, dict] = {}
@@ -179,7 +196,15 @@ def ledger(month: date, user=None, viewer=None) -> dict:
     for r in rows:
         value = prices.get(r.type_id, 0.0) * r.quantity
         char = characters.get(r.character_id)
-        if char is not None:
+        if char is not None and r.character_id in added_late and r.last_updated < since[r.character_id]:
+            # Mined before its owner had it (whoever had it then isn't known for sure): listed on its own, billed to nobody.
+            key = f"c{r.character_id}"
+            char_name = char.name
+            member = members.get(key) or members.setdefault(key, {
+                "key": key, "user_id": None, "name": char_name, "registered": False,
+                "portrait": portrait_url(r.character_id, 64), "characters": {},
+            })
+        elif char is not None:
             owner = char.user
             key = f"u{owner.pk}"
             member = members.get(key) or members.setdefault(key, {
@@ -242,7 +267,8 @@ def ledger(month: date, user=None, viewer=None) -> dict:
         # For whoever runs the ledger, not on a member's own page.
         "removed_characters": [] if user is not None else removed_characters(
             month, {m["characters"][0]["id"]: m["value"] for m in out_members if not m["registered"]},
-            {m["characters"][0]["id"]: m["name"] for m in out_members if not m["registered"]}),
+            {m["characters"][0]["id"]: m["name"] for m in out_members if not m["registered"]},
+            {cid: (at, characters[cid].user) for cid, at in added_late.items()}),
         "tax_rate": float(rate),
         "totals": {
             "value": total,

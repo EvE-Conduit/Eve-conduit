@@ -530,12 +530,33 @@ def fleet_list(user, q: str = "", type_id: int | None = None, limit: int = 100) 
     return [{**fleet_brief(f), "pilots": f.pilots, "attended": f.pk in mine} for f in qs[:limit]]
 
 
+def owner_visible(viewer, character: Character, *, reach: set[int] | None = None) -> bool:
+    """Whether ``viewer`` may be told who owns ``character``: it's the owner's main (which names them anyway), or the
+    viewer may open its sheet. Otherwise a fleet page would be a list of who owns which alt. ``reach``: the ids
+    ``viewable_characters`` gives the viewer, when already known."""
+    from conduit.sheet.access import can_view
+
+    if character.user_id is None:
+        return False
+    if character.user.main_character_id == character.pk:
+        return True
+    if reach is not None and character.pk in reach:
+        return True
+    return can_view(viewer, character)
+
+
 def fleet_detail(fleet: Fleet, user) -> dict:
+    from conduit.sheet.access import viewable_characters
+
     fats = list(fleet.fats.all())
-    owners = {c.pk: c.user for c in Character.objects.filter(pk__in=[f.character_id for f in fats]).select_related("user__main_character")}
+    chars = {c.pk: c for c in Character.objects.filter(pk__in=[f.character_id for f in fats]).select_related("user__main_character")}
+    owners = {pk: c.user for pk, c in chars.items()}
     ships = dict(ItemType.objects.filter(pk__in={f.ship_type_id for f in fats if f.ship_type_id}).values_list("pk", "name"))
     systems = dict(SolarSystem.objects.filter(pk__in={f.solar_system_id for f in fats if f.solar_system_id}).values_list("pk", "name"))
     editable = can_edit(user, fleet)
+    # Who owns each character: for the people running the fleet, otherwise only where the viewer may see it.
+    reach = set(viewable_characters(user).filter(pk__in=list(chars)).values_list("pk", flat=True)) if not editable else set()
+    shown = {pk for pk, c in chars.items() if c.user_id and (editable or owner_visible(user, c, reach=reach))}
     # Each pilot's ship in their latest round.
     flown: dict[int, str] = {}
     for f in sorted(fats, key=lambda f: f.round):
@@ -554,7 +575,9 @@ def fleet_detail(fleet: Fleet, user) -> dict:
             "id": f.pk,
             "round": f.round,
             "character": {"id": f.character_id, "name": f.character_name, "portrait": portrait_url(f.character_id, 64)},
-            "member": {"id": owner.pk, "name": owner.display_name} if owner else None,
+            "member": {"id": owner.pk, "name": owner.display_name} if owner and f.character_id in shown else None,
+            # A registered character whose owner the viewer isn't told (not the same as "not registered").
+            "member_hidden": bool(owner) and f.character_id not in shown,
             "ship": {"id": f.ship_type_id, "name": ship, "icon": type_icon_url(f.ship_type_id, 32)} if f.ship_type_id else None,
             "system": systems.get(f.solar_system_id),
             "via": f.via,
@@ -569,7 +592,7 @@ def fleet_detail(fleet: Fleet, user) -> dict:
         "pilots": len({r["character"]["id"] for r in rows}),
         "rounds": [{"round": n, "pilots": rounds.get(n, 0)} for n in range(fleet.fat_round, 0, -1)],
         "round_started_at": fleet.round_started_at.isoformat() if fleet.round_started_at else None,
-        "members": len({r["member"]["id"] for r in rows if r["member"]}),
+        "members": len({o.pk for o in owners.values() if o}),
         "ships": [{"name": k, "count": v} for k, v in sorted(ships_count.items(), key=lambda kv: -kv[1])],
         "attended": any(f.character_id in mine for f in fats),
         "can_edit": editable,

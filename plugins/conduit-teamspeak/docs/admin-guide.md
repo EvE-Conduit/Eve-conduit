@@ -82,7 +82,7 @@ members' group. It also lists problems, such as a mapped server group that no lo
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| **Nickname and description** | `[{corp_ticker}] {character}` | The nickname the connect link fills in, and the client description set on the server. Placeholders: `{character}`, `{corp_ticker}`, `{corp}`, `{alliance_ticker}`, `{alliance}`. Cut to 30 characters. |
+| **Nickname and description** | `[{corp_ticker}] {character}` | The nickname the connect link fills in, and the client description set on the server. Placeholders: `{character}`, `{corp_ticker}`, `{corp}`, `{alliance_ticker}`, `{alliance}`, without widths or the like. Cut to 30 characters. |
 | **Linked members' group** | **Make one called Registered** | The server group every linked member with access is in. The privilege key hands it out. |
 | **Kick people who lose access** | off | Also kick members off the server (if they are on it) when they lose access, at the next sync and when unlinked. |
 | **Must be linked to be compliant** | off | Members with `teamspeak.access_teamspeak` count as non-compliant until they have linked. Used by **Administration → Compliance** and the Compliant group rule. |

@@ -151,6 +151,7 @@ class SettingsIn(Schema):
     fleet_points: int = 0
     mentor_points: int = 0
     projects_enabled: bool = True
+    projects_monthly_cap: int | None = None
 
 
 @router.put("/settings")

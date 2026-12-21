@@ -68,7 +68,8 @@ Open **Discord** and click **Server setup** (`/p/discord/admin`). The **Setup** 
 | **Remove people who lose access from the server** | Off | Off: people who lose `discord.access_discord` only lose the roles this site gave them. On: they are kicked and must link again once they have access. |
 | **Must be on the Discord server to be compliant** | Off | Members who may link Discord count as not compliant until they have linked it, and while they are not on the server. Shows on **Administration → Compliance**, in their notification and in the Compliant group rule. |
 
-Click **Save**. Ids must be Discord ids (long numbers); an unknown nickname placeholder is refused.
+Click **Save**. Ids must be Discord ids (long numbers); an unknown nickname placeholder, or one with a width or
+the like (`{character:>20}`), is refused.
 
 The client secret and bot token are stored encrypted and never sent back to the browser. A saved one shows as
 "Saved. Type a new one to replace it."; leave the field empty to keep it.
@@ -338,7 +339,9 @@ Audit log entries (**Administration → Logs → Audit**):
 | `sync-all` | Every 6 hours | Checks every linked member's roles and nickname, notices people who left the server, and applies access changes. Extra servers are checked in the same run. |
 
 A member is also synced straight away when they join or leave a group, their state changes or they pick another
-main. Jobs only run while the plugin is enabled and setup is complete.
+main. If Discord can't be reached then, rate limits the site or has an error of its own, that sync (and a sync of an
+extra server after its mappings changed) is tried again after 1, 2, 4, 8 and 15 minutes. Jobs only run while the
+plugin is enabled and setup is complete.
 
 ## Group rules
 

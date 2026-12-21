@@ -395,3 +395,124 @@ def test_a_merge_with_records_still_gives_the_main_account_its_roles(setup, disc
     finally:
         services.sync_user = real
     assert DiscordAccount.objects.get().user_id == main.pk and main.pk in synced
+
+
+# --- retrying a sync Discord couldn't take ----------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("failure", ["down", 429, 502])
+def test_a_removal_discord_couldnt_take_is_tried_again(setup, discord, monkeypatch, api_client, failure):
+    """A role taken away while Discord was down, rate limiting us or failing on its side is tried again after 1, 2,
+    4, 8 and 15 minutes, not left until the 6-hourly sync."""
+    from conduit_discord import tasks
+
+    pilot, caps = setup
+    add_member(pilot, caps, "admin")
+    link(api_client, pilot)
+    remove_member(pilot, caps, "admin")
+    real = discord_api._client
+
+    def broken(request):
+        if failure == "down":
+            raise httpx.ConnectError("discord down")
+        return httpx.Response(failure, json={"message": "busy", "retry_after": 60})
+
+    monkeypatch.setattr(discord_api, "_client", lambda: httpx.Client(transport=httpx.MockTransport(broken)))
+    asked = []
+
+    class Again(Exception):
+        pass
+
+    def retry(countdown=None, **kwargs):
+        asked.append(countdown)
+        return Again()
+
+    monkeypatch.setattr(tasks.sync_user, "retry", retry)
+    for retries in (0, 3, 4):
+        tasks.sync_user.push_request(is_eager=False, retries=retries)
+        try:
+            with pytest.raises(Again):
+                tasks.sync_user.run(pilot.pk)
+        finally:
+            tasks.sync_user.pop_request()
+    assert asked == [60, 480, 900]
+    tasks.sync_user.push_request(is_eager=False, retries=tasks.RETRIES)
+    try:
+        tasks.sync_user.run(pilot.pk)  # the last try gives up; the 6-hourly sync has it
+    finally:
+        tasks.sync_user.pop_request()
+    assert len(asked) == 3
+    # Discord is back: the retry takes the role away.
+    monkeypatch.setattr(discord_api, "_client", real)
+    tasks.sync_user.push_request(is_eager=False, retries=1)
+    try:
+        tasks.sync_user.run(pilot.pk)
+    finally:
+        tasks.sync_user.pop_request()
+    assert R_CAPS not in discord.members[ME]["roles"] and len(asked) == 3
+
+
+def test_errors_that_wont_go_away_are_not_retried(setup, discord, monkeypatch, api_client):
+    from conduit_discord import tasks
+
+    pilot, caps = setup
+    add_member(pilot, caps, "admin")
+    link(api_client, pilot)
+    monkeypatch.setattr(discord_api, "_client", lambda: httpx.Client(transport=httpx.MockTransport(
+        lambda request: httpx.Response(403, json={"message": "Missing Permissions", "code": 50013}))))
+    monkeypatch.setattr(tasks.sync_user, "retry", lambda *a, **k: pytest.fail("retried"))
+    tasks.sync_user.push_request(is_eager=False, retries=0)
+    try:
+        tasks.sync_user.run(pilot.pk)
+    finally:
+        tasks.sync_user.pop_request()
+    assert "isn't allowed" in DiscordAccount.objects.get(user=pilot).sync_error
+
+
+def test_inline_tasks_never_retry(setup, discord, monkeypatch, api_client, django_capture_on_commit_callbacks):
+    """Without Redis tasks run inside the request: a retry would run straight away there, so it isn't asked for."""
+    from conduit_discord import tasks
+
+    pilot, caps = setup
+    add_member(pilot, caps, "admin")
+    link(api_client, pilot)
+    monkeypatch.setattr(discord_api, "_client", lambda: httpx.Client(transport=httpx.MockTransport(
+        lambda request: (_ for _ in ()).throw(httpx.ConnectError("down")))))
+    monkeypatch.setattr(tasks.sync_user, "retry", lambda *a, **k: pytest.fail("retried"))
+    with django_capture_on_commit_callbacks(execute=True):
+        remove_member(pilot, caps, "admin")
+    assert "Couldn't reach Discord" in DiscordAccount.objects.get(user=pilot).sync_error
+
+
+# --- name formats ----------------------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("fmt", ["{character:>100000000}", "{character!r}", "{character.__class__}", "{character[0]}", "{}",
+                                 "{corp_ticker:{character}}", "{character"])
+def test_nickname_formats_take_plain_placeholders_only(setup, api_client, admin_user, fmt):
+    """Field widths and the like would build huge strings on every sync."""
+    api_client.force_login(admin_user)
+    body = {"client_id": "500000000000000005", "guild_id": GUILD, "nickname_format": fmt}
+    assert api_client.call("put", "/api/p/discord/admin/settings", body).status_code == 400
+    with pytest.raises(services.LinkError):
+        services.check_nickname_format(fmt)
+
+
+def test_a_stored_format_with_a_width_falls_back_to_the_name(setup):
+    pilot, _ = setup
+    assert services.nickname_for(pilot, "{character:>100000000}") == "Pilot One"
+    assert services.nickname_for(pilot, "[{corp_ticker}] {character}") == "[TCORP] Pilot One"
+
+
+def test_changed_group_permissions_sync_the_member(setup, discord, api_client, monkeypatch, django_capture_on_commit_callbacks):
+    """An admin changing what a group or state may do (access_discord taken away, say) syncs its members at once."""
+    from conduit.events import bus
+    from conduit_discord import tasks
+
+    pilot, _ = setup
+    link(api_client, pilot)
+    queued = []
+    monkeypatch.setattr(tasks.sync_user, "delay", lambda user_id: queued.append(user_id))
+    with django_capture_on_commit_callbacks(execute=True):
+        bus.emit("user.access_changed", user_id=pilot.pk, user=pilot.display_name, summary="permissions changed")
+    assert queued == [pilot.pk]

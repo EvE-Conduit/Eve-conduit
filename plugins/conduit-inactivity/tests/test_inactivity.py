@@ -251,6 +251,48 @@ def test_leave_without_approval_overlaps_and_cancel(setup, api_client):
     assert [lv["status"] for lv in me["leaves"]] == ["approved", "cancelled"] and not me["can_see_list"]
 
 
+def test_leaves_back_to_back_count_together(setup, api_client):
+    """Short leaves in a row can't keep someone away past the longest leave: without approval the one that goes over
+    is refused; with approval it waits for HR, who are told how long the run is."""
+    hr, _, member = setup
+    s = InactivitySettings.load()
+    s.leave_needs_approval = False
+    s.max_leave_days = 30
+    s.save()
+    login_quietly(api_client, member)
+    assert api_client.call("post", f"{BASE}/leave", {"start": today(), "end": today(19)}).status_code == 200
+    # Back to back (the day after): 20 + 11 = 31 days in a row.
+    after = api_client.call("post", f"{BASE}/leave", {"start": today(20), "end": today(30)})
+    assert after.status_code == 400 and "31 days in a row" in after.json()["detail"]
+    # Up to the limit is fine, and a day's gap starts a new run.
+    assert api_client.call("post", f"{BASE}/leave", {"start": today(20), "end": today(29)}).status_code == 200
+    assert api_client.call("post", f"{BASE}/leave", {"start": today(31), "end": today(40)}).status_code == 200
+    assert api_client.call("post", f"{BASE}/leave", {"start": today(30), "end": today(30)}).status_code == 400  # would join them
+    s.leave_needs_approval = True
+    s.save()
+    pending = api_client.call("post", f"{BASE}/leave", {"start": today(41), "end": today(61)})
+    assert pending.status_code == 200 and pending.json()["status"] == "pending"
+    assert Notification.objects.filter(user=hr, title="Quiet Quinn asked for leave", body__contains="over the 30-day limit").exists()
+
+
+def test_a_decision_doesnt_overwrite_a_cancellation(setup):
+    """HR's request read the leave before the member cancelled it: deciding now is refused, the leave stays cancelled."""
+    hr, _, member = setup
+    leave = services.post_leave(member, timezone.localdate(), timezone.localdate() + timedelta(days=5), "holiday")
+    stale = Leave.objects.select_related("user").get(pk=leave.pk)
+    services.cancel_leave(member, Leave.objects.get(pk=leave.pk))
+    with pytest.raises(services.InactivityError, match="isn't waiting"):
+        services.decide_leave(stale, hr, True)
+    assert Leave.objects.get(pk=leave.pk).status == Leave.Status.CANCELLED
+    # And the other way round: a decided leave read before can still be cancelled, from what's stored now.
+    leave = services.post_leave(member, timezone.localdate() + timedelta(days=10), timezone.localdate() + timedelta(days=12), "")
+    stale = Leave.objects.get(pk=leave.pk)
+    services.decide_leave(Leave.objects.get(pk=leave.pk), hr, False)
+    with pytest.raises(services.InactivityError, match="already closed"):
+        services.cancel_leave(member, stale)
+    assert Leave.objects.get(pk=leave.pk).status == Leave.Status.REJECTED
+
+
 def test_group_rule_active_recently(setup):
     _, _, member = setup
     rule = RULE_TYPES["inactivity_active"]

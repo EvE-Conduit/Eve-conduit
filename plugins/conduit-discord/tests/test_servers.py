@@ -11,7 +11,7 @@ from django.contrib.auth.models import Group, Permission
 from django.db import IntegrityError, connection
 
 from conduit.access.groups import add_member, remove_member
-from conduit_discord import discord_api, services
+from conduit_discord import discord_api, servers, services
 from conduit_discord.models import DiscordAccount, DiscordSettings, ExtraServer, RoleMapping, ServerMembership
 from tests.conftest import make_user
 
@@ -474,3 +474,28 @@ def test_other_plugins_can_offer_the_join_button(sig, discord, api_client):
     link(api_client, pilot)
     join(api_client, pilot, server)
     assert joinable_servers(pilot, groups=[None, vetted.pk])[0]["joined"]
+
+
+def test_a_server_sync_discord_couldnt_take_is_tried_again(sig, discord, api_client, monkeypatch):
+    from conduit_discord import tasks
+
+    pilot, vetted, server = sig
+    link(api_client, pilot)
+    add_member(pilot, vetted, "admin")
+    join(api_client, pilot, server)
+    monkeypatch.setattr(discord_api, "_client", lambda: httpx.Client(transport=httpx.MockTransport(
+        lambda request: httpx.Response(503, json={"message": "unavailable"}))))
+    asked = []
+
+    class Again(Exception):
+        pass
+
+    monkeypatch.setattr(tasks.sync_server, "retry", lambda countdown=None, **k: asked.append(countdown) or Again())
+    tasks.sync_server.push_request(is_eager=False, retries=1)
+    try:
+        with pytest.raises(Again):
+            tasks.sync_server.run(server.pk)
+    finally:
+        tasks.sync_server.pop_request()
+    assert asked == [120]
+    assert servers.sync_server(server) == {"synced": 0, "failed": 1, "again": 1}

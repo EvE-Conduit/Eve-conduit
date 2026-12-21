@@ -74,7 +74,8 @@ class PastedLine:
 
 def parse(text: str, max_lines: int = MAX_LINES) -> list[PastedLine]:
     """Lines copied from the game: the inventory (list or detail view), contracts, the mining ledger or survey
-    scanner (tab-separated, name first), or typed as ``Name x 10``, ``10 x Name``, ``10 Name`` or ``Name 10``."""
+    scanner (tab-separated, name first), or typed as ``Name x 10``, ``10 x Name``, ``10 Name`` or ``Name 10``.
+    Lines with a quantity of 0 are left out."""
     out = []
     for raw in text.splitlines()[:max_lines]:
         line = raw.strip().rstrip("*").strip()
@@ -90,12 +91,16 @@ def parse(text: str, max_lines: int = MAX_LINES) -> list[PastedLine]:
             if not name:
                 continue
             qty = parse_quantity(cells[1]) if len(cells) > 1 else None
+            if qty == 0:
+                continue  # nothing to sell
             out.append(PastedLine(name, qty if qty is not None else 1, assembled=len(cells) > 2 and not cells[1]))
             continue
         for pattern in (_X_AFTER, _X_BEFORE, _NUM_BEFORE, _NUM_AFTER):
             m = pattern.match(line)
             if m:
                 qty = parse_quantity(m.group(1) if pattern in (_X_BEFORE, _NUM_BEFORE) else m.group(2))
+                if qty == 0:
+                    break  # nothing to sell
                 if qty is not None:
                     out.append(PastedLine(m.group("name").strip(), qty))
                     break

@@ -3,7 +3,7 @@ import { useMutation as P, useQuery as F, useQueryClient as I } from "@tanstack/
 import { Link as L, useNavigate as R, useParams as re } from "react-router";
 import { useEffect as z, useState as B } from "react";
 import { Fragment as V, jsx as H, jsxs as U } from "react/jsx-runtime";
-//#region src/icons.tsx
+// src/icons.tsx
 function W({ children: e, className: t = "size-4" }) {
 	return /* @__PURE__ */ H("svg", {
 		viewBox: "0 0 24 24",
@@ -116,8 +116,7 @@ var G = (e) => /* @__PURE__ */ U(W, {
 		tone: "neutral"
 	}
 };
-//#endregion
-//#region src/home.tsx
+// src/home.tsx
 function de({ chars: e, on: t }) {
 	let n = e.filter((e) => !e.can_motd);
 	return !t || !n.length ? null : /* @__PURE__ */ U("p", {
@@ -150,195 +149,7 @@ function $(e = "", t = "") {
 		placeholderData: (e) => e
 	});
 }
-function fe() {
-	let e = R(), [t, a] = B(""), [o, s] = B(""), [c, l] = B(!1), { data: d, isLoading: f } = $(t.trim(), o);
-	return /* @__PURE__ */ U(V, { children: [
-		/* @__PURE__ */ H(p, {
-			eyebrow: "Operations",
-			title: "Fleets",
-			icon: /* @__PURE__ */ H(G, {}),
-			description: "Who flew in each fleet (FATs). FCs track their in-game fleet or hand out a FAT link; attendance counts towards group rules.",
-			actions: /* @__PURE__ */ U("div", {
-				className: "flex flex-wrap gap-2",
-				children: [d?.can_manage && /* @__PURE__ */ H(L, {
-					to: "/p/fleets/attendance",
-					children: /* @__PURE__ */ U(r, {
-						variant: "ghost",
-						children: [/* @__PURE__ */ H(X, {}), " Attendance"]
-					})
-				}), d?.can_run && /* @__PURE__ */ U(r, {
-					variant: "primary",
-					onClick: () => l(!0),
-					children: [/* @__PURE__ */ H(q, {}), " New fleet"]
-				})]
-			})
-		}),
-		f || !d ? /* @__PURE__ */ H("div", {
-			className: "grid gap-4 sm:grid-cols-3",
-			children: [
-				0,
-				1,
-				2
-			].map((e) => /* @__PURE__ */ H(_, { className: "h-28" }, e))
-		}) : /* @__PURE__ */ U("div", {
-			className: "space-y-6",
-			children: [/* @__PURE__ */ U("div", {
-				className: "grid gap-4 sm:grid-cols-3",
-				children: [
-					/* @__PURE__ */ H(y, {
-						label: "My FATs · 30 days",
-						value: d.me.counts.days_30,
-						tone: d.me.counts.days_30 ? "accent" : void 0,
-						hint: d.me.by_type_30.map((e) => `${e.count} ${e.type}`).join(" · ") || "none yet"
-					}),
-					/* @__PURE__ */ H(y, {
-						label: "My FATs · 90 days",
-						value: d.me.counts.days_90
-					}),
-					/* @__PURE__ */ H(y, {
-						label: "My FATs · all time",
-						value: d.me.counts.all
-					})
-				]
-			}), /* @__PURE__ */ U(T, {
-				variant: "pills",
-				defaultValue: "fleets",
-				className: "space-y-4",
-				items: [{
-					value: "fleets",
-					label: "Recent fleets",
-					count: d.fleets.length
-				}, {
-					value: "mine",
-					label: "Fleets I flew in",
-					count: d.me.fleets.length
-				}],
-				children: [/* @__PURE__ */ H(S, {
-					value: "fleets",
-					children: /* @__PURE__ */ U(i, { children: [/* @__PURE__ */ U(w, { children: [/* @__PURE__ */ H(m, {
-						value: t,
-						onChange: (e) => a(e.target.value),
-						placeholder: "Fleet or FC",
-						className: "w-64"
-					}), /* @__PURE__ */ U(g, {
-						value: o,
-						onChange: (e) => s(e.target.value),
-						className: "w-44",
-						"aria-label": "Fleet type",
-						children: [/* @__PURE__ */ H("option", {
-							value: "",
-							children: "All types"
-						}), d.types.map((e) => /* @__PURE__ */ H("option", {
-							value: e.id,
-							children: e.name
-						}, e.id))]
-					})] }), d.fleets.length === 0 ? /* @__PURE__ */ H(u, {
-						icon: /* @__PURE__ */ H(G, {}),
-						title: t || o ? "No fleet matches" : "No fleets yet",
-						description: d.can_run && !t && !o ? "Start one with New fleet." : void 0
-					}) : /* @__PURE__ */ U(C, { children: [/* @__PURE__ */ H(x, { children: /* @__PURE__ */ U("tr", { children: [
-						/* @__PURE__ */ H(O, { children: "Fleet" }),
-						/* @__PURE__ */ H(O, { children: "FC" }),
-						/* @__PURE__ */ H(O, { children: "When" }),
-						/* @__PURE__ */ H(O, {
-							align: "right",
-							children: "Pilots"
-						}),
-						/* @__PURE__ */ H(O, { align: "right" })
-					] }) }), /* @__PURE__ */ H("tbody", { children: d.fleets.map((t) => /* @__PURE__ */ U(k, {
-						interactive: !0,
-						onClick: () => e(`/p/fleets/${t.id}`),
-						children: [
-							/* @__PURE__ */ H(E, { children: /* @__PURE__ */ U("div", {
-								className: "flex flex-wrap items-center gap-2",
-								children: [
-									/* @__PURE__ */ H("span", {
-										className: "font-medium",
-										children: t.name
-									}),
-									/* @__PURE__ */ H(Q, { type: t.type }),
-									!t.ended_at && /* @__PURE__ */ H(n, {
-										tone: "success",
-										size: "xs",
-										children: t.tracking ? /* @__PURE__ */ U(V, { children: [/* @__PURE__ */ H(K, { className: "size-3" }), " Live"] }) : "Open"
-									})
-								]
-							}) }),
-							/* @__PURE__ */ H(E, {
-								className: "text-sm text-muted",
-								children: t.fc?.name ?? "—"
-							}),
-							/* @__PURE__ */ H(E, {
-								className: "whitespace-nowrap text-sm text-muted",
-								title: j(t.started_at),
-								children: M(t.started_at)
-							}),
-							/* @__PURE__ */ H(E, {
-								numeric: !0,
-								children: t.pilots
-							}),
-							/* @__PURE__ */ H(E, {
-								align: "right",
-								children: t.attended && /* @__PURE__ */ U(n, {
-									tone: "accent",
-									size: "xs",
-									children: [/* @__PURE__ */ H(Y, { className: "size-3" }), " You flew"]
-								})
-							})
-						]
-					}, t.id)) })] })] })
-				}), /* @__PURE__ */ H(S, {
-					value: "mine",
-					children: /* @__PURE__ */ H(i, { children: d.me.fleets.length === 0 ? /* @__PURE__ */ H(u, {
-						icon: /* @__PURE__ */ H(G, {}),
-						title: "No FATs yet",
-						description: "Fleets you fly in show up here once the FC tracks the fleet or you use its FAT link."
-					}) : /* @__PURE__ */ H("ul", {
-						className: "divide-y divide-border",
-						children: d.me.fleets.map((e) => /* @__PURE__ */ H("li", { children: /* @__PURE__ */ U(L, {
-							to: `/p/fleets/${e.id}`,
-							className: "flex items-center gap-3 px-card py-3 hover:bg-hover",
-							children: [
-								/* @__PURE__ */ U("div", {
-									className: "min-w-0 flex-1",
-									children: [/* @__PURE__ */ U("div", {
-										className: "flex items-center gap-2 font-medium",
-										children: [
-											e.name,
-											" ",
-											/* @__PURE__ */ H(Q, { type: e.type })
-										]
-									}), /* @__PURE__ */ U("div", {
-										className: "truncate text-xs text-subtle",
-										children: [
-											e.characters.join(", "),
-											" · FC ",
-											e.fc?.name ?? "unknown"
-										]
-									})]
-								}),
-								e.fats > 1 && /* @__PURE__ */ U(n, {
-									tone: "accent",
-									size: "xs",
-									children: [e.fats, " FATs"]
-								}),
-								/* @__PURE__ */ H("span", {
-									className: "whitespace-nowrap text-xs text-muted",
-									children: M(e.started_at)
-								})
-							]
-						}) }, e.id))
-					}) })
-				})]
-			})]
-		}),
-		c && d && /* @__PURE__ */ H(me, {
-			types: d.types,
-			onClose: () => l(!1)
-		})
-	] });
-}
-var pe = [
+var et = [
 	{
 		value: "",
 		label: "Until the fleet ends"
@@ -360,7 +171,7 @@ var pe = [
 		label: "2 hours"
 	}
 ];
-function me({ types: e, onClose: t }) {
+function tt({ types: e, onClose: t }) {
 	let n = I(), i = R(), { data: a } = F({
 		queryKey: ["fleets", "fc-characters"],
 		queryFn: () => A.get(`${Z}/fc/characters`)
@@ -467,7 +278,7 @@ function me({ types: e, onClose: t }) {
 					children: /* @__PURE__ */ H(g, {
 						value: o.link_minutes,
 						onChange: (e) => l({ link_minutes: e.target.value }),
-						options: pe,
+						options: et,
 						className: "max-w-xs"
 					})
 				}),
@@ -484,125 +295,7 @@ function me({ types: e, onClose: t }) {
 		})
 	});
 }
-//#endregion
-//#region src/attendance.tsx
-function he() {
-	let [e, a] = B("30"), [o, s] = B(""), { data: c } = $(), { data: d, isLoading: f } = F({
-		queryKey: [
-			"fleets",
-			"stats",
-			e,
-			o
-		],
-		queryFn: () => A.get(`${Z}/stats/members?days=${e}${o ? `&type=${o}` : ""}`),
-		placeholderData: (e) => e
-	}), m = Math.max(1, ...(d?.members ?? []).map((e) => e.fats));
-	return /* @__PURE__ */ U(V, { children: [/* @__PURE__ */ H(p, {
-		eyebrow: /* @__PURE__ */ U(L, {
-			to: "/p/fleets",
-			className: "inline-flex items-center gap-1 hover:text-text",
-			children: [/* @__PURE__ */ H(ce, { className: "size-3" }), " Fleets"]
-		}),
-		title: "Attendance",
-		icon: /* @__PURE__ */ H(X, {}),
-		description: "FATs per member with any of their characters: one per fleet, or per FAT round when the FC started more than one. Use the Fleet attendance rule on a group to require it.",
-		actions: /* @__PURE__ */ H("a", {
-			href: `${Z}/stats/members.csv?days=${e}${o ? `&type=${o}` : ""}`,
-			download: !0,
-			children: /* @__PURE__ */ U(r, {
-				variant: "ghost",
-				children: [/* @__PURE__ */ H(le, {}), " CSV"]
-			})
-		})
-	}), /* @__PURE__ */ U("div", {
-		className: "grid gap-6 xl:grid-cols-[1fr_320px]",
-		children: [/* @__PURE__ */ U(i, { children: [/* @__PURE__ */ U(w, { children: [/* @__PURE__ */ H(h, {
-			value: e,
-			onChange: a,
-			size: "sm",
-			options: [
-				{
-					value: "30",
-					label: "30 days"
-				},
-				{
-					value: "90",
-					label: "90 days"
-				},
-				{
-					value: "365",
-					label: "1 year"
-				}
-			]
-		}), /* @__PURE__ */ U(g, {
-			value: o,
-			onChange: (e) => s(e.target.value),
-			className: "w-44",
-			"aria-label": "Fleet type",
-			children: [/* @__PURE__ */ H("option", {
-				value: "",
-				children: "All types"
-			}), (c?.types ?? []).map((e) => /* @__PURE__ */ H("option", {
-				value: e.id,
-				children: e.name
-			}, e.id))]
-		})] }), f || !d ? /* @__PURE__ */ H(_, { className: "m-card h-40" }) : d.members.length === 0 ? /* @__PURE__ */ H(u, {
-			icon: /* @__PURE__ */ H(X, {}),
-			title: "No FATs in this period"
-		}) : /* @__PURE__ */ U(C, { children: [/* @__PURE__ */ H(x, { children: /* @__PURE__ */ U("tr", { children: [
-			/* @__PURE__ */ H(O, { children: "Member" }),
-			/* @__PURE__ */ H(O, { children: "FATs" }),
-			/* @__PURE__ */ H(O, { children: "Last fleet" })
-		] }) }), /* @__PURE__ */ H("tbody", { children: d.members.map((e) => /* @__PURE__ */ U(k, { children: [
-			/* @__PURE__ */ H(E, { children: /* @__PURE__ */ U("div", {
-				className: "flex items-center gap-3",
-				children: [/* @__PURE__ */ H(t, {
-					src: e.portrait,
-					name: e.name,
-					size: "sm"
-				}), /* @__PURE__ */ U("div", {
-					className: "min-w-0",
-					children: [/* @__PURE__ */ U("div", {
-						className: "flex items-center gap-2 font-medium",
-						children: [e.name, !e.registered && /* @__PURE__ */ H(n, {
-							tone: "warning",
-							size: "xs",
-							children: "not registered"
-						})]
-					}), /* @__PURE__ */ H("div", {
-						className: "truncate text-xs text-subtle",
-						children: e.characters.join(", ")
-					})]
-				})]
-			}) }),
-			/* @__PURE__ */ H(E, {
-				className: "w-1/3",
-				children: /* @__PURE__ */ U("div", {
-					className: "flex items-center gap-3",
-					children: [/* @__PURE__ */ H("div", {
-						className: "h-1.5 flex-1 bg-hover",
-						children: /* @__PURE__ */ H("div", {
-							className: "h-full bg-accent",
-							style: { width: `${e.fats / m * 100}%` }
-						})
-					}), /* @__PURE__ */ H("span", {
-						className: "w-8 text-right font-mono tabular-nums",
-						title: `${e.fleets} fleet${e.fleets === 1 ? "" : "s"}`,
-						children: e.fats
-					})]
-				})
-			}),
-			/* @__PURE__ */ H(E, {
-				className: "whitespace-nowrap text-sm text-muted",
-				children: M(e.last)
-			})
-		] }, e.key)) })] })] }), /* @__PURE__ */ U("div", {
-			className: "space-y-6",
-			children: [/* @__PURE__ */ H(ge, {}), /* @__PURE__ */ H(l, { plugin: "fleets" })]
-		})]
-	})] });
-}
-function ge() {
+function nt() {
 	let e = I(), { data: t } = $(), [n, a] = B(""), [s, c] = B("#38bdf8"), l = () => e.invalidateQueries({ queryKey: ["fleets"] }), u = P({
 		mutationFn: () => A.post(`${Z}/types`, {
 			name: n,
@@ -675,366 +368,7 @@ function ge() {
 		]
 	});
 }
-//#endregion
-//#region src/fat.tsx
-function _e() {
-	let { code: n } = re(), o = I(), { data: s, isLoading: c, error: l } = F({
-		queryKey: [
-			"fleets",
-			"link",
-			n
-		],
-		queryFn: () => A.get(`${Z}/fat/${n}`),
-		retry: !1
-	}), [d, f] = B(null), m = P({
-		mutationFn: (e) => A.post(`${Z}/fat/${n}`, { characters: e }),
-		onSuccess: (e) => {
-			o.invalidateQueries({ queryKey: ["fleets"] }), N.success(e.added ? `FAT registered for ${e.added} character${e.added === 1 ? "" : "s"}. o7` : "Already registered"), f(/* @__PURE__ */ new Set());
-		},
-		onError: (e) => N.error(e.message)
-	});
-	if (l) return /* @__PURE__ */ H(u, {
-		icon: /* @__PURE__ */ H(G, {}),
-		title: "This FAT link doesn't exist",
-		description: "Check the link with your FC."
-	});
-	if (c || !s) return /* @__PURE__ */ H(_, { className: "mx-auto h-80 max-w-xl" });
-	let h = s.characters.filter((e) => !e.registered && e.allowed), g = d ?? new Set(h.slice(0, 1).map((e) => e.id)), v = (e) => {
-		let t = new Set(g);
-		t.has(e) ? t.delete(e) : t.add(e), f(t);
-	};
-	return /* @__PURE__ */ U("div", {
-		className: "mx-auto max-w-xl",
-		children: [/* @__PURE__ */ H(p, {
-			eyebrow: "FAT link",
-			title: /* @__PURE__ */ U("span", {
-				className: "flex flex-wrap items-center gap-3",
-				children: [
-					s.name,
-					" ",
-					/* @__PURE__ */ H(Q, { type: s.type })
-				]
-			}),
-			icon: /* @__PURE__ */ H(G, {}),
-			description: `FC ${s.fc?.name ?? "unknown"} · started ${M(s.started_at)}`
-		}), /* @__PURE__ */ H(i, { children: /* @__PURE__ */ U(a, {
-			className: "space-y-4",
-			children: [
-				s.notes && /* @__PURE__ */ H("p", {
-					className: "whitespace-pre-line border-l-2 border-accent/50 pl-3 text-sm text-muted",
-					children: s.notes
-				}),
-				s.open ? /* @__PURE__ */ U(V, { children: [
-					s.tracked && /* @__PURE__ */ H(e, {
-						tone: "info",
-						title: "This fleet is tracked",
-						children: "Everyone in the in-game fleet gets a FAT by itself within a minute. Characters that weren't in it can't be registered here."
-					}),
-					/* @__PURE__ */ U("div", {
-						className: "text-sm font-medium",
-						children: [
-							"Which characters flew in this fleet",
-							s.round > 1 ? ` (FAT round ${s.round})` : "",
-							"?"
-						]
-					}),
-					/* @__PURE__ */ H("ul", {
-						className: "divide-y divide-border border border-border",
-						children: s.characters.map((e) => /* @__PURE__ */ H("li", { children: /* @__PURE__ */ U("label", {
-							className: `flex items-center gap-3 px-3 py-2.5 ${e.registered || !e.allowed ? "opacity-60" : "cursor-pointer hover:bg-hover"}`,
-							children: [
-								/* @__PURE__ */ H("input", {
-									type: "checkbox",
-									className: "size-4 accent-accent",
-									disabled: e.registered || !e.allowed,
-									checked: e.registered || g.has(e.id),
-									onChange: () => v(e.id)
-								}),
-								/* @__PURE__ */ H(t, {
-									src: e.portrait,
-									name: e.name,
-									size: "sm"
-								}),
-								/* @__PURE__ */ H("span", {
-									className: "flex-1 text-sm",
-									children: e.name
-								}),
-								e.registered ? /* @__PURE__ */ U("span", {
-									className: "flex items-center gap-1 text-xs text-success-fg",
-									children: [/* @__PURE__ */ H(Y, { className: "size-3.5" }), " FAT"]
-								}) : !e.allowed && /* @__PURE__ */ H("span", {
-									className: "text-xs text-subtle",
-									children: "not in the fleet"
-								})
-							]
-						}) }, e.id))
-					}),
-					/* @__PURE__ */ U(r, {
-						variant: "primary",
-						className: "w-full",
-						disabled: g.size === 0 || !h.length,
-						loading: m.isPending,
-						onClick: () => m.mutate([...g]),
-						children: [
-							/* @__PURE__ */ H(Y, {}),
-							" Register ",
-							g.size || "",
-							" FAT",
-							g.size === 1 ? "" : "s"
-						]
-					})
-				] }) : /* @__PURE__ */ H(e, {
-					tone: "warning",
-					title: "This link has closed",
-					children: "Ask the FC to add you if you flew in this fleet."
-				}),
-				/* @__PURE__ */ H(L, {
-					to: "/p/fleets",
-					className: "block text-center text-xs text-muted hover:text-text",
-					children: "My fleets"
-				})
-			]
-		}) })]
-	});
-}
-//#endregion
-//#region src/fleet.tsx
-function ve() {
-	let { id: c } = re(), l = I(), d = R(), f = ne("fleets.manage_fleets"), m = [
-		"fleets",
-		"fleet",
-		c
-	], { data: h, isLoading: g, error: v } = F({
-		queryKey: m,
-		queryFn: () => A.get(`${Z}/${c}`),
-		refetchInterval: (e) => e.state.data?.tracking ? 3e4 : !1,
-		retry: !1
-	}), [y, b] = B(null), S = (e, t) => {
-		l.setQueryData(m, e), l.invalidateQueries({ queryKey: ["fleets", "overview"] }), t && N.success(t);
-	}, w = P({
-		mutationFn: ({ path: e, method: t = "post", body: n }) => t === "post" ? A.post(`${Z}/${c}${e}`, n ?? {}) : A.delete(`${Z}/${c}${e}`),
-		onSuccess: (e, t) => S(e, t.msg ?? (e.added ? `${e.added} new pilot${e.added === 1 ? "" : "s"}` : void 0)),
-		onError: (e) => N.error(e.message)
-	}), T = P({
-		mutationFn: () => A.delete(`${Z}/${c}`),
-		onSuccess: () => {
-			l.invalidateQueries({ queryKey: ["fleets"] }), N.success("Fleet deleted"), d("/p/fleets");
-		},
-		onError: (e) => N.error(e.message)
-	});
-	if (v) return /* @__PURE__ */ H(u, {
-		icon: /* @__PURE__ */ H(G, {}),
-		title: "This fleet doesn't exist",
-		action: /* @__PURE__ */ H(L, {
-			to: "/p/fleets",
-			children: /* @__PURE__ */ H(r, { children: "Back to fleets" })
-		})
-	});
-	if (g || !h) return /* @__PURE__ */ H(_, { className: "h-96" });
-	let D = !h.ended_at;
-	return /* @__PURE__ */ U(V, { children: [
-		/* @__PURE__ */ H(p, {
-			eyebrow: /* @__PURE__ */ U(L, {
-				to: "/p/fleets",
-				className: "inline-flex items-center gap-1 hover:text-text",
-				children: [/* @__PURE__ */ H(ce, { className: "size-3" }), " Fleets"]
-			}),
-			title: /* @__PURE__ */ U("span", {
-				className: "flex flex-wrap items-center gap-3",
-				children: [
-					h.name,
-					" ",
-					/* @__PURE__ */ H(Q, { type: h.type }),
-					D ? /* @__PURE__ */ H(n, {
-						tone: "success",
-						children: h.tracking ? "Live" : "Open"
-					}) : /* @__PURE__ */ H(n, { children: "Ended" })
-				]
-			}),
-			description: /* @__PURE__ */ U(V, { children: [
-				"FC ",
-				h.fc?.name ?? "unknown",
-				" · started ",
-				j(h.started_at),
-				h.ended_at && /* @__PURE__ */ U(V, { children: [" · lasted ", te(h.ended_at, new Date(h.started_at).getTime())] })
-			] }),
-			actions: h.can_edit ? /* @__PURE__ */ U("div", {
-				className: "flex flex-wrap gap-2",
-				children: [D && /* @__PURE__ */ U(r, {
-					variant: "primary",
-					onClick: () => b("end"),
-					children: [/* @__PURE__ */ H(oe, {}), " End fleet"]
-				}), f && /* @__PURE__ */ H(r, {
-					variant: "danger",
-					size: "icon",
-					"aria-label": "Delete fleet",
-					onClick: () => b("delete"),
-					children: /* @__PURE__ */ H(J, {})
-				})]
-			}) : void 0
-		}),
-		/* @__PURE__ */ U("div", {
-			className: "grid gap-6 xl:grid-cols-[1fr_360px]",
-			children: [/* @__PURE__ */ U("div", {
-				className: "min-w-0 space-y-6",
-				children: [
-					h.attended && /* @__PURE__ */ H(e, {
-						tone: "success",
-						title: "You have a FAT for this fleet"
-					}),
-					h.notes && /* @__PURE__ */ H(i, { children: /* @__PURE__ */ H(a, {
-						className: "whitespace-pre-line text-sm text-muted",
-						children: h.notes
-					}) }),
-					/* @__PURE__ */ U(i, { children: [
-						/* @__PURE__ */ H(o, {
-							title: `Pilots · ${h.pilots}`,
-							description: `${h.members} member${h.members === 1 ? "" : "s"} on this site${h.round > 1 ? ` · ${h.fat_count} FATs over ${h.round} rounds` : ""}`
-						}),
-						h.can_edit && D && /* @__PURE__ */ H(Se, {
-							fleetId: h.id,
-							onAdded: (e) => S(e, "Added")
-						}),
-						h.fats.length === 0 ? /* @__PURE__ */ H(u, {
-							icon: /* @__PURE__ */ H(G, {}),
-							title: "Nobody yet",
-							description: h.can_edit ? "Track your in-game fleet or share the FAT link." : void 0
-						}) : /* @__PURE__ */ U(C, { children: [/* @__PURE__ */ H(x, { children: /* @__PURE__ */ U("tr", { children: [
-							/* @__PURE__ */ H(O, { children: "Pilot" }),
-							h.round > 1 && /* @__PURE__ */ H(O, { children: "Round" }),
-							/* @__PURE__ */ H(O, { children: "Ship" }),
-							/* @__PURE__ */ H(O, { children: "System" }),
-							/* @__PURE__ */ H(O, { children: "How" }),
-							h.can_edit && /* @__PURE__ */ H(O, {})
-						] }) }), /* @__PURE__ */ H("tbody", { children: h.fats.map((e) => /* @__PURE__ */ U(k, { children: [
-							/* @__PURE__ */ H(E, { children: /* @__PURE__ */ U("div", {
-								className: "flex items-center gap-2.5",
-								children: [/* @__PURE__ */ H(t, {
-									src: e.character.portrait,
-									name: e.character.name,
-									size: "xs"
-								}), /* @__PURE__ */ U("div", {
-									className: "min-w-0",
-									children: [/* @__PURE__ */ H("div", {
-										className: "truncate text-sm font-medium",
-										children: e.character.name
-									}), /* @__PURE__ */ H("div", {
-										className: "truncate text-xs text-subtle",
-										children: e.member ? e.member.name === e.character.name ? "" : e.member.name : "not registered"
-									})]
-								})]
-							}) }),
-							h.round > 1 && /* @__PURE__ */ H(E, {
-								className: "font-mono text-sm tabular-nums text-muted",
-								children: e.round
-							}),
-							/* @__PURE__ */ H(E, { children: e.ship?.name ? /* @__PURE__ */ U("span", {
-								className: "flex items-center gap-2 text-sm",
-								children: [/* @__PURE__ */ H("img", {
-									src: e.ship.icon,
-									alt: "",
-									className: "size-5"
-								}), e.ship.name]
-							}) : /* @__PURE__ */ H("span", {
-								className: "text-subtle",
-								children: "—"
-							}) }),
-							/* @__PURE__ */ H(E, {
-								className: "text-sm text-muted",
-								children: e.system ?? "—"
-							}),
-							/* @__PURE__ */ H(E, { children: /* @__PURE__ */ H(n, {
-								tone: ue[e.via].tone,
-								size: "xs",
-								children: ue[e.via].label
-							}) }),
-							h.can_edit && /* @__PURE__ */ H(E, {
-								align: "right",
-								children: /* @__PURE__ */ H(r, {
-									variant: "ghost",
-									size: "icon-xs",
-									"aria-label": `Remove ${e.character.name}`,
-									onClick: () => w.mutate({
-										path: `/fats/${e.id}`,
-										method: "delete",
-										msg: `Removed ${e.character.name}`
-									}),
-									children: /* @__PURE__ */ H(J, {})
-								})
-							})
-						] }, e.id)) })] })
-					] })
-				]
-			}), /* @__PURE__ */ U("div", {
-				className: "space-y-6",
-				children: [
-					h.can_edit && /* @__PURE__ */ H(be, {
-						data: h,
-						live: D,
-						onNew: () => b("round")
-					}),
-					h.can_edit && h.tracking_info && /* @__PURE__ */ H(ye, {
-						data: h,
-						live: D,
-						busy: w.isPending,
-						onAct: (e) => w.mutate(e)
-					}),
-					h.can_edit && h.link && /* @__PURE__ */ H(xe, {
-						data: h,
-						live: D,
-						onAct: (e) => w.mutate(e)
-					}),
-					h.ships.length > 0 && /* @__PURE__ */ U(i, { children: [/* @__PURE__ */ H(o, { title: "Ships" }), /* @__PURE__ */ H("ul", {
-						className: "divide-y divide-border",
-						children: h.ships.map((e) => /* @__PURE__ */ U("li", {
-							className: "flex items-center justify-between px-card py-2 text-sm",
-							children: [/* @__PURE__ */ H("span", { children: e.name }), /* @__PURE__ */ H("span", {
-								className: "font-mono tabular-nums text-muted",
-								children: e.count
-							})]
-						}, e.name))
-					})] })
-				]
-			})]
-		}),
-		/* @__PURE__ */ H(s, {
-			open: y === "end",
-			onOpenChange: (e) => !e && b(null),
-			title: `End ${h.name}?`,
-			description: "Tracking stops and the FAT link closes. You can still add or remove pilots afterwards from here.",
-			confirmLabel: /* @__PURE__ */ U(V, { children: [/* @__PURE__ */ H(oe, {}), " End fleet"] }),
-			onConfirm: () => w.mutateAsync({
-				path: "/end",
-				msg: "Fleet ended"
-			})
-		}),
-		/* @__PURE__ */ H(s, {
-			open: y === "round",
-			onOpenChange: (e) => !e && b(null),
-			title: `Start FAT round ${h.round + 1}?`,
-			description: h.tracking ? "Everyone in the in-game fleet gets another FAT now, and so does anyone who joins during this round." : "Pilots can get another FAT from the FAT link, or you add them.",
-			confirmLabel: /* @__PURE__ */ U(V, { children: [
-				/* @__PURE__ */ H(q, {}),
-				" Start round ",
-				h.round + 1
-			] }),
-			onConfirm: () => w.mutateAsync({
-				path: "/rounds",
-				msg: `FAT round ${h.round + 1} started`
-			})
-		}),
-		/* @__PURE__ */ H(s, {
-			open: y === "delete",
-			onOpenChange: (e) => !e && b(null),
-			danger: !0,
-			title: `Delete ${h.name}?`,
-			description: `Its ${h.fat_count} FATs are deleted too, which lowers everyone's attendance.`,
-			confirmLabel: /* @__PURE__ */ U(V, { children: [/* @__PURE__ */ H(J, {}), " Delete"] }),
-			onConfirm: () => T.mutateAsync()
-		})
-	] });
-}
-function ye({ data: t, live: n, busy: s, onAct: c }) {
+function rt({ data: t, live: n, busy: s, onAct: c }) {
 	let l = t.tracking_info, { data: u } = F({
 		queryKey: ["fleets", "fc-characters"],
 		queryFn: () => A.get(`${Z}/fc/characters`),
@@ -1152,7 +486,7 @@ function ye({ data: t, live: n, busy: s, onAct: c }) {
 		})] })
 	})] });
 }
-function be({ data: e, live: t, onNew: s }) {
+function it({ data: e, live: t, onNew: s }) {
 	return /* @__PURE__ */ U(i, { children: [/* @__PURE__ */ H(o, {
 		title: "FAT rounds",
 		icon: /* @__PURE__ */ H(q, {}),
@@ -1192,7 +526,7 @@ function be({ data: e, live: t, onNew: s }) {
 		})]
 	})] });
 }
-function xe({ data: e, live: t, onAct: s }) {
+function at({ data: e, live: t, onAct: s }) {
 	let c = e.link, l = `${window.location.origin}/p/fleets/fat/${c.code}`;
 	return /* @__PURE__ */ U(i, { children: [/* @__PURE__ */ H(o, {
 		title: "FAT link",
@@ -1267,7 +601,7 @@ function xe({ data: e, live: t, onAct: s }) {
 		]
 	})] });
 }
-function Se({ fleetId: e, onAdded: n }) {
+function ot({ fleetId: e, onAdded: n }) {
 	let [i, a] = B(""), [o, s] = B("");
 	z(() => {
 		let e = setTimeout(() => s(i.trim()), 250);
@@ -1311,7 +645,7 @@ function Se({ fleetId: e, onAdded: n }) {
 						}),
 						/* @__PURE__ */ U("span", {
 							className: "min-w-0 flex-1 truncate text-sm",
-							children: [e.name, /* @__PURE__ */ U("span", {
+							children: [e.name, e.member && /* @__PURE__ */ U("span", {
 								className: "text-xs text-subtle",
 								children: [" · ", e.member]
 							})]
@@ -1332,69 +666,728 @@ function Se({ fleetId: e, onAdded: n }) {
 		})]
 	});
 }
-//#endregion
-//#region src/index.tsx
-function Ce() {
-	let { data: e, isLoading: t } = F({
-		queryKey: ["fleets", "me"],
-		queryFn: () => A.get(`${Z}/me`)
-	});
-	if (t) return /* @__PURE__ */ H(_, { className: "h-16" });
-	if (!e) return null;
-	let r = e.fleets[0];
-	return /* @__PURE__ */ H(L, {
-		to: "/p/fleets",
-		className: "block",
-		children: /* @__PURE__ */ U("div", {
-			className: "flex items-end justify-between gap-6",
-			children: [/* @__PURE__ */ U("div", { children: [
-				/* @__PURE__ */ H("div", {
-					className: "text-xs text-muted",
-					children: "Fleets in the last 30 days"
-				}),
-				/* @__PURE__ */ H("div", {
-					className: "mt-1 font-mono text-3xl font-semibold tabular-nums",
-					children: e.counts.days_30
-				}),
-				/* @__PURE__ */ H("div", {
-					className: "truncate text-xs text-subtle",
-					children: r ? `Last: ${r.name}, ${M(r.started_at)}` : "No FATs yet"
-				})
-			] }), /* @__PURE__ */ U(n, {
-				tone: "accent",
-				children: [e.counts.all, " all time"]
-			})]
-		})
-	});
-}
-var we = ee({
+var st = ee({
 	routes: [
 		{
 			path: "",
-			Component: fe
+			Component: function() {
+				let e = R(), [t, a] = B(""), [o, s] = B(""), [c, l] = B(!1), { data: d, isLoading: f } = $(t.trim(), o);
+				return /* @__PURE__ */ U(V, { children: [
+					/* @__PURE__ */ H(p, {
+						eyebrow: "Operations",
+						title: "Fleets",
+						icon: /* @__PURE__ */ H(G, {}),
+						description: "Who flew in each fleet (FATs). FCs track their in-game fleet or hand out a FAT link; attendance counts towards group rules.",
+						actions: /* @__PURE__ */ U("div", {
+							className: "flex flex-wrap gap-2",
+							children: [d?.can_manage && /* @__PURE__ */ H(L, {
+								to: "/p/fleets/attendance",
+								children: /* @__PURE__ */ U(r, {
+									variant: "ghost",
+									children: [/* @__PURE__ */ H(X, {}), " Attendance"]
+								})
+							}), d?.can_run && /* @__PURE__ */ U(r, {
+								variant: "primary",
+								onClick: () => l(!0),
+								children: [/* @__PURE__ */ H(q, {}), " New fleet"]
+							})]
+						})
+					}),
+					f || !d ? /* @__PURE__ */ H("div", {
+						className: "grid gap-4 sm:grid-cols-3",
+						children: [
+							0,
+							1,
+							2
+						].map((e) => /* @__PURE__ */ H(_, { className: "h-28" }, e))
+					}) : /* @__PURE__ */ U("div", {
+						className: "space-y-6",
+						children: [/* @__PURE__ */ U("div", {
+							className: "grid gap-4 sm:grid-cols-3",
+							children: [
+								/* @__PURE__ */ H(y, {
+									label: "My FATs · 30 days",
+									value: d.me.counts.days_30,
+									tone: d.me.counts.days_30 ? "accent" : void 0,
+									hint: d.me.by_type_30.map((e) => `${e.count} ${e.type}`).join(" · ") || "none yet"
+								}),
+								/* @__PURE__ */ H(y, {
+									label: "My FATs · 90 days",
+									value: d.me.counts.days_90
+								}),
+								/* @__PURE__ */ H(y, {
+									label: "My FATs · all time",
+									value: d.me.counts.all
+								})
+							]
+						}), /* @__PURE__ */ U(T, {
+							variant: "pills",
+							defaultValue: "fleets",
+							className: "space-y-4",
+							items: [{
+								value: "fleets",
+								label: "Recent fleets",
+								count: d.fleets.length
+							}, {
+								value: "mine",
+								label: "Fleets I flew in",
+								count: d.me.fleets.length
+							}],
+							children: [/* @__PURE__ */ H(S, {
+								value: "fleets",
+								children: /* @__PURE__ */ U(i, { children: [/* @__PURE__ */ U(w, { children: [/* @__PURE__ */ H(m, {
+									value: t,
+									onChange: (e) => a(e.target.value),
+									placeholder: "Fleet or FC",
+									className: "w-64"
+								}), /* @__PURE__ */ U(g, {
+									value: o,
+									onChange: (e) => s(e.target.value),
+									className: "w-44",
+									"aria-label": "Fleet type",
+									children: [/* @__PURE__ */ H("option", {
+										value: "",
+										children: "All types"
+									}), d.types.map((e) => /* @__PURE__ */ H("option", {
+										value: e.id,
+										children: e.name
+									}, e.id))]
+								})] }), d.fleets.length === 0 ? /* @__PURE__ */ H(u, {
+									icon: /* @__PURE__ */ H(G, {}),
+									title: t || o ? "No fleet matches" : "No fleets yet",
+									description: d.can_run && !t && !o ? "Start one with New fleet." : void 0
+								}) : /* @__PURE__ */ U(C, { children: [/* @__PURE__ */ H(x, { children: /* @__PURE__ */ U("tr", { children: [
+									/* @__PURE__ */ H(O, { children: "Fleet" }),
+									/* @__PURE__ */ H(O, { children: "FC" }),
+									/* @__PURE__ */ H(O, { children: "When" }),
+									/* @__PURE__ */ H(O, {
+										align: "right",
+										children: "Pilots"
+									}),
+									/* @__PURE__ */ H(O, { align: "right" })
+								] }) }), /* @__PURE__ */ H("tbody", { children: d.fleets.map((t) => /* @__PURE__ */ U(k, {
+									interactive: !0,
+									onClick: () => e(`/p/fleets/${t.id}`),
+									children: [
+										/* @__PURE__ */ H(E, { children: /* @__PURE__ */ U("div", {
+											className: "flex flex-wrap items-center gap-2",
+											children: [
+												/* @__PURE__ */ H("span", {
+													className: "font-medium",
+													children: t.name
+												}),
+												/* @__PURE__ */ H(Q, { type: t.type }),
+												!t.ended_at && /* @__PURE__ */ H(n, {
+													tone: "success",
+													size: "xs",
+													children: t.tracking ? /* @__PURE__ */ U(V, { children: [/* @__PURE__ */ H(K, { className: "size-3" }), " Live"] }) : "Open"
+												})
+											]
+										}) }),
+										/* @__PURE__ */ H(E, {
+											className: "text-sm text-muted",
+											children: t.fc?.name ?? "—"
+										}),
+										/* @__PURE__ */ H(E, {
+											className: "whitespace-nowrap text-sm text-muted",
+											title: j(t.started_at),
+											children: M(t.started_at)
+										}),
+										/* @__PURE__ */ H(E, {
+											numeric: !0,
+											children: t.pilots
+										}),
+										/* @__PURE__ */ H(E, {
+											align: "right",
+											children: t.attended && /* @__PURE__ */ U(n, {
+												tone: "accent",
+												size: "xs",
+												children: [/* @__PURE__ */ H(Y, { className: "size-3" }), " You flew"]
+											})
+										})
+									]
+								}, t.id)) })] })] })
+							}), /* @__PURE__ */ H(S, {
+								value: "mine",
+								children: /* @__PURE__ */ H(i, { children: d.me.fleets.length === 0 ? /* @__PURE__ */ H(u, {
+									icon: /* @__PURE__ */ H(G, {}),
+									title: "No FATs yet",
+									description: "Fleets you fly in show up here once the FC tracks the fleet or you use its FAT link."
+								}) : /* @__PURE__ */ H("ul", {
+									className: "divide-y divide-border",
+									children: d.me.fleets.map((e) => /* @__PURE__ */ H("li", { children: /* @__PURE__ */ U(L, {
+										to: `/p/fleets/${e.id}`,
+										className: "flex items-center gap-3 px-card py-3 hover:bg-hover",
+										children: [
+											/* @__PURE__ */ U("div", {
+												className: "min-w-0 flex-1",
+												children: [/* @__PURE__ */ U("div", {
+													className: "flex items-center gap-2 font-medium",
+													children: [
+														e.name,
+														" ",
+														/* @__PURE__ */ H(Q, { type: e.type })
+													]
+												}), /* @__PURE__ */ U("div", {
+													className: "truncate text-xs text-subtle",
+													children: [
+														e.characters.join(", "),
+														" · FC ",
+														e.fc?.name ?? "unknown"
+													]
+												})]
+											}),
+											e.fats > 1 && /* @__PURE__ */ U(n, {
+												tone: "accent",
+												size: "xs",
+												children: [e.fats, " FATs"]
+											}),
+											/* @__PURE__ */ H("span", {
+												className: "whitespace-nowrap text-xs text-muted",
+												children: M(e.started_at)
+											})
+										]
+									}) }, e.id))
+								}) })
+							})]
+						})]
+					}),
+					c && d && /* @__PURE__ */ H(tt, {
+						types: d.types,
+						onClose: () => l(!1)
+					})
+				] });
+			}
 		},
 		{
 			path: "attendance",
-			Component: he
+			Component: 
+			// src/attendance.tsx
+			function() {
+				let [e, a] = B("30"), [o, s] = B(""), { data: c } = $(), { data: d, isLoading: f } = F({
+					queryKey: [
+						"fleets",
+						"stats",
+						e,
+						o
+					],
+					queryFn: () => A.get(`${Z}/stats/members?days=${e}${o ? `&type=${o}` : ""}`),
+					placeholderData: (e) => e
+				}), m = Math.max(1, ...(d?.members ?? []).map((e) => e.fats));
+				return /* @__PURE__ */ U(V, { children: [/* @__PURE__ */ H(p, {
+					eyebrow: /* @__PURE__ */ U(L, {
+						to: "/p/fleets",
+						className: "inline-flex items-center gap-1 hover:text-text",
+						children: [/* @__PURE__ */ H(ce, { className: "size-3" }), " Fleets"]
+					}),
+					title: "Attendance",
+					icon: /* @__PURE__ */ H(X, {}),
+					description: "FATs per member with any of their characters: one per fleet, or per FAT round when the FC started more than one. Use the Fleet attendance rule on a group to require it.",
+					actions: /* @__PURE__ */ H("a", {
+						href: `${Z}/stats/members.csv?days=${e}${o ? `&type=${o}` : ""}`,
+						download: !0,
+						children: /* @__PURE__ */ U(r, {
+							variant: "ghost",
+							children: [/* @__PURE__ */ H(le, {}), " CSV"]
+						})
+					})
+				}), /* @__PURE__ */ U("div", {
+					className: "grid gap-6 xl:grid-cols-[1fr_320px]",
+					children: [/* @__PURE__ */ U(i, { children: [/* @__PURE__ */ U(w, { children: [/* @__PURE__ */ H(h, {
+						value: e,
+						onChange: a,
+						size: "sm",
+						options: [
+							{
+								value: "30",
+								label: "30 days"
+							},
+							{
+								value: "90",
+								label: "90 days"
+							},
+							{
+								value: "365",
+								label: "1 year"
+							}
+						]
+					}), /* @__PURE__ */ U(g, {
+						value: o,
+						onChange: (e) => s(e.target.value),
+						className: "w-44",
+						"aria-label": "Fleet type",
+						children: [/* @__PURE__ */ H("option", {
+							value: "",
+							children: "All types"
+						}), (c?.types ?? []).map((e) => /* @__PURE__ */ H("option", {
+							value: e.id,
+							children: e.name
+						}, e.id))]
+					})] }), f || !d ? /* @__PURE__ */ H(_, { className: "m-card h-40" }) : d.members.length === 0 ? /* @__PURE__ */ H(u, {
+						icon: /* @__PURE__ */ H(X, {}),
+						title: "No FATs in this period"
+					}) : /* @__PURE__ */ U(C, { children: [/* @__PURE__ */ H(x, { children: /* @__PURE__ */ U("tr", { children: [
+						/* @__PURE__ */ H(O, { children: "Member" }),
+						/* @__PURE__ */ H(O, { children: "FATs" }),
+						/* @__PURE__ */ H(O, { children: "Last fleet" })
+					] }) }), /* @__PURE__ */ H("tbody", { children: d.members.map((e) => /* @__PURE__ */ U(k, { children: [
+						/* @__PURE__ */ H(E, { children: /* @__PURE__ */ U("div", {
+							className: "flex items-center gap-3",
+							children: [/* @__PURE__ */ H(t, {
+								src: e.portrait,
+								name: e.name,
+								size: "sm"
+							}), /* @__PURE__ */ U("div", {
+								className: "min-w-0",
+								children: [/* @__PURE__ */ U("div", {
+									className: "flex items-center gap-2 font-medium",
+									children: [e.name, !e.registered && /* @__PURE__ */ H(n, {
+										tone: "warning",
+										size: "xs",
+										children: "not registered"
+									})]
+								}), /* @__PURE__ */ H("div", {
+									className: "truncate text-xs text-subtle",
+									children: e.characters.join(", ")
+								})]
+							})]
+						}) }),
+						/* @__PURE__ */ H(E, {
+							className: "w-1/3",
+							children: /* @__PURE__ */ U("div", {
+								className: "flex items-center gap-3",
+								children: [/* @__PURE__ */ H("div", {
+									className: "h-1.5 flex-1 bg-hover",
+									children: /* @__PURE__ */ H("div", {
+										className: "h-full bg-accent",
+										style: { width: `${e.fats / m * 100}%` }
+									})
+								}), /* @__PURE__ */ H("span", {
+									className: "w-8 text-right font-mono tabular-nums",
+									title: `${e.fleets} fleet${e.fleets === 1 ? "" : "s"}`,
+									children: e.fats
+								})]
+							})
+						}),
+						/* @__PURE__ */ H(E, {
+							className: "whitespace-nowrap text-sm text-muted",
+							children: M(e.last)
+						})
+					] }, e.key)) })] })] }), /* @__PURE__ */ U("div", {
+						className: "space-y-6",
+						children: [/* @__PURE__ */ H(nt, {}), /* @__PURE__ */ H(l, { plugin: "fleets" })]
+					})]
+				})] });
+			}
 		},
 		{
 			path: "fat/:code",
-			Component: _e
+			Component: 
+			// src/fat.tsx
+			function() {
+				let { code: n } = re(), o = I(), { data: s, isLoading: c, error: l } = F({
+					queryKey: [
+						"fleets",
+						"link",
+						n
+					],
+					queryFn: () => A.get(`${Z}/fat/${n}`),
+					retry: !1
+				}), [d, f] = B(null), m = P({
+					mutationFn: (e) => A.post(`${Z}/fat/${n}`, { characters: e }),
+					onSuccess: (e) => {
+						o.invalidateQueries({ queryKey: ["fleets"] }), N.success(e.added ? `FAT registered for ${e.added} character${e.added === 1 ? "" : "s"}. o7` : "Already registered"), f(/* @__PURE__ */ new Set());
+					},
+					onError: (e) => N.error(e.message)
+				});
+				if (l) return /* @__PURE__ */ H(u, {
+					icon: /* @__PURE__ */ H(G, {}),
+					title: "This FAT link doesn't exist",
+					description: "Check the link with your FC."
+				});
+				if (c || !s) return /* @__PURE__ */ H(_, { className: "mx-auto h-80 max-w-xl" });
+				let h = s.characters.filter((e) => !e.registered && e.allowed), g = d ?? new Set(h.slice(0, 1).map((e) => e.id)), v = (e) => {
+					let t = new Set(g);
+					t.has(e) ? t.delete(e) : t.add(e), f(t);
+				};
+				return /* @__PURE__ */ U("div", {
+					className: "mx-auto max-w-xl",
+					children: [/* @__PURE__ */ H(p, {
+						eyebrow: "FAT link",
+						title: /* @__PURE__ */ U("span", {
+							className: "flex flex-wrap items-center gap-3",
+							children: [
+								s.name,
+								" ",
+								/* @__PURE__ */ H(Q, { type: s.type })
+							]
+						}),
+						icon: /* @__PURE__ */ H(G, {}),
+						description: `FC ${s.fc?.name ?? "unknown"} · started ${M(s.started_at)}`
+					}), /* @__PURE__ */ H(i, { children: /* @__PURE__ */ U(a, {
+						className: "space-y-4",
+						children: [
+							s.notes && /* @__PURE__ */ H("p", {
+								className: "whitespace-pre-line border-l-2 border-accent/50 pl-3 text-sm text-muted",
+								children: s.notes
+							}),
+							s.open ? /* @__PURE__ */ U(V, { children: [
+								s.tracked && /* @__PURE__ */ H(e, {
+									tone: "info",
+									title: "This fleet is tracked",
+									children: "Everyone in the in-game fleet gets a FAT by itself within a minute. Characters that weren't in it can't be registered here."
+								}),
+								/* @__PURE__ */ U("div", {
+									className: "text-sm font-medium",
+									children: [
+										"Which characters flew in this fleet",
+										s.round > 1 ? ` (FAT round ${s.round})` : "",
+										"?"
+									]
+								}),
+								/* @__PURE__ */ H("ul", {
+									className: "divide-y divide-border border border-border",
+									children: s.characters.map((e) => /* @__PURE__ */ H("li", { children: /* @__PURE__ */ U("label", {
+										className: `flex items-center gap-3 px-3 py-2.5 ${e.registered || !e.allowed ? "opacity-60" : "cursor-pointer hover:bg-hover"}`,
+										children: [
+											/* @__PURE__ */ H("input", {
+												type: "checkbox",
+												className: "size-4 accent-accent",
+												disabled: e.registered || !e.allowed,
+												checked: e.registered || g.has(e.id),
+												onChange: () => v(e.id)
+											}),
+											/* @__PURE__ */ H(t, {
+												src: e.portrait,
+												name: e.name,
+												size: "sm"
+											}),
+											/* @__PURE__ */ H("span", {
+												className: "flex-1 text-sm",
+												children: e.name
+											}),
+											e.registered ? /* @__PURE__ */ U("span", {
+												className: "flex items-center gap-1 text-xs text-success-fg",
+												children: [/* @__PURE__ */ H(Y, { className: "size-3.5" }), " FAT"]
+											}) : !e.allowed && /* @__PURE__ */ H("span", {
+												className: "text-xs text-subtle",
+												children: "not in the fleet"
+											})
+										]
+									}) }, e.id))
+								}),
+								/* @__PURE__ */ U(r, {
+									variant: "primary",
+									className: "w-full",
+									disabled: g.size === 0 || !h.length,
+									loading: m.isPending,
+									onClick: () => m.mutate([...g]),
+									children: [
+										/* @__PURE__ */ H(Y, {}),
+										" Register ",
+										g.size || "",
+										" FAT",
+										g.size === 1 ? "" : "s"
+									]
+								})
+							] }) : /* @__PURE__ */ H(e, {
+								tone: "warning",
+								title: "This link has closed",
+								children: "Ask the FC to add you if you flew in this fleet."
+							}),
+							/* @__PURE__ */ H(L, {
+								to: "/p/fleets",
+								className: "block text-center text-xs text-muted hover:text-text",
+								children: "My fleets"
+							})
+						]
+					}) })]
+				});
+			}
 		},
 		{
 			path: ":id",
-			Component: ve
+			Component: 
+			// src/fleet.tsx
+			function() {
+				let { id: c } = re(), l = I(), d = R(), f = ne("fleets.manage_fleets"), m = [
+					"fleets",
+					"fleet",
+					c
+				], { data: h, isLoading: g, error: v } = F({
+					queryKey: m,
+					queryFn: () => A.get(`${Z}/${c}`),
+					refetchInterval: (e) => e.state.data?.tracking ? 3e4 : !1,
+					retry: !1
+				}), [y, b] = B(null), S = (e, t) => {
+					l.setQueryData(m, e), l.invalidateQueries({ queryKey: ["fleets", "overview"] }), t && N.success(t);
+				}, w = P({
+					mutationFn: ({ path: e, method: t = "post", body: n }) => t === "post" ? A.post(`${Z}/${c}${e}`, n ?? {}) : A.delete(`${Z}/${c}${e}`),
+					onSuccess: (e, t) => S(e, t.msg ?? (e.added ? `${e.added} new pilot${e.added === 1 ? "" : "s"}` : void 0)),
+					onError: (e) => N.error(e.message)
+				}), T = P({
+					mutationFn: () => A.delete(`${Z}/${c}`),
+					onSuccess: () => {
+						l.invalidateQueries({ queryKey: ["fleets"] }), N.success("Fleet deleted"), d("/p/fleets");
+					},
+					onError: (e) => N.error(e.message)
+				});
+				if (v) return /* @__PURE__ */ H(u, {
+					icon: /* @__PURE__ */ H(G, {}),
+					title: "This fleet doesn't exist",
+					action: /* @__PURE__ */ H(L, {
+						to: "/p/fleets",
+						children: /* @__PURE__ */ H(r, { children: "Back to fleets" })
+					})
+				});
+				if (g || !h) return /* @__PURE__ */ H(_, { className: "h-96" });
+				let D = !h.ended_at;
+				return /* @__PURE__ */ U(V, { children: [
+					/* @__PURE__ */ H(p, {
+						eyebrow: /* @__PURE__ */ U(L, {
+							to: "/p/fleets",
+							className: "inline-flex items-center gap-1 hover:text-text",
+							children: [/* @__PURE__ */ H(ce, { className: "size-3" }), " Fleets"]
+						}),
+						title: /* @__PURE__ */ U("span", {
+							className: "flex flex-wrap items-center gap-3",
+							children: [
+								h.name,
+								" ",
+								/* @__PURE__ */ H(Q, { type: h.type }),
+								D ? /* @__PURE__ */ H(n, {
+									tone: "success",
+									children: h.tracking ? "Live" : "Open"
+								}) : /* @__PURE__ */ H(n, { children: "Ended" })
+							]
+						}),
+						description: /* @__PURE__ */ U(V, { children: [
+							"FC ",
+							h.fc?.name ?? "unknown",
+							" · started ",
+							j(h.started_at),
+							h.ended_at && /* @__PURE__ */ U(V, { children: [" · lasted ", te(h.ended_at, new Date(h.started_at).getTime())] })
+						] }),
+						actions: h.can_edit ? /* @__PURE__ */ U("div", {
+							className: "flex flex-wrap gap-2",
+							children: [D && /* @__PURE__ */ U(r, {
+								variant: "primary",
+								onClick: () => b("end"),
+								children: [/* @__PURE__ */ H(oe, {}), " End fleet"]
+							}), f && /* @__PURE__ */ H(r, {
+								variant: "danger",
+								size: "icon",
+								"aria-label": "Delete fleet",
+								onClick: () => b("delete"),
+								children: /* @__PURE__ */ H(J, {})
+							})]
+						}) : void 0
+					}),
+					/* @__PURE__ */ U("div", {
+						className: "grid gap-6 xl:grid-cols-[1fr_360px]",
+						children: [/* @__PURE__ */ U("div", {
+							className: "min-w-0 space-y-6",
+							children: [
+								h.attended && /* @__PURE__ */ H(e, {
+									tone: "success",
+									title: "You have a FAT for this fleet"
+								}),
+								h.notes && /* @__PURE__ */ H(i, { children: /* @__PURE__ */ H(a, {
+									className: "whitespace-pre-line text-sm text-muted",
+									children: h.notes
+								}) }),
+								/* @__PURE__ */ U(i, { children: [
+									/* @__PURE__ */ H(o, {
+										title: `Pilots · ${h.pilots}`,
+										description: `${h.members} member${h.members === 1 ? "" : "s"} on this site${h.round > 1 ? ` · ${h.fat_count} FATs over ${h.round} rounds` : ""}`
+									}),
+									h.can_edit && D && /* @__PURE__ */ H(ot, {
+										fleetId: h.id,
+										onAdded: (e) => S(e, "Added")
+									}),
+									h.fats.length === 0 ? /* @__PURE__ */ H(u, {
+										icon: /* @__PURE__ */ H(G, {}),
+										title: "Nobody yet",
+										description: h.can_edit ? "Track your in-game fleet or share the FAT link." : void 0
+									}) : /* @__PURE__ */ U(C, { children: [/* @__PURE__ */ H(x, { children: /* @__PURE__ */ U("tr", { children: [
+										/* @__PURE__ */ H(O, { children: "Pilot" }),
+										h.round > 1 && /* @__PURE__ */ H(O, { children: "Round" }),
+										/* @__PURE__ */ H(O, { children: "Ship" }),
+										/* @__PURE__ */ H(O, { children: "System" }),
+										/* @__PURE__ */ H(O, { children: "How" }),
+										h.can_edit && /* @__PURE__ */ H(O, {})
+									] }) }), /* @__PURE__ */ H("tbody", { children: h.fats.map((e) => /* @__PURE__ */ U(k, { children: [
+										/* @__PURE__ */ H(E, { children: /* @__PURE__ */ U("div", {
+											className: "flex items-center gap-2.5",
+											children: [/* @__PURE__ */ H(t, {
+												src: e.character.portrait,
+												name: e.character.name,
+												size: "xs"
+											}), /* @__PURE__ */ U("div", {
+												className: "min-w-0",
+												children: [/* @__PURE__ */ H("div", {
+													className: "truncate text-sm font-medium",
+													children: e.character.name
+												}), /* @__PURE__ */ H("div", {
+													className: "truncate text-xs text-subtle",
+													children: e.member ? e.member.name === e.character.name ? "" : e.member.name : e.member_hidden ? "" : "not registered"
+												})]
+											})]
+										}) }),
+										h.round > 1 && /* @__PURE__ */ H(E, {
+											className: "font-mono text-sm tabular-nums text-muted",
+											children: e.round
+										}),
+										/* @__PURE__ */ H(E, { children: e.ship?.name ? /* @__PURE__ */ U("span", {
+											className: "flex items-center gap-2 text-sm",
+											children: [/* @__PURE__ */ H("img", {
+												src: e.ship.icon,
+												alt: "",
+												className: "size-5"
+											}), e.ship.name]
+										}) : /* @__PURE__ */ H("span", {
+											className: "text-subtle",
+											children: "—"
+										}) }),
+										/* @__PURE__ */ H(E, {
+											className: "text-sm text-muted",
+											children: e.system ?? "—"
+										}),
+										/* @__PURE__ */ H(E, { children: /* @__PURE__ */ H(n, {
+											tone: ue[e.via].tone,
+											size: "xs",
+											children: ue[e.via].label
+										}) }),
+										h.can_edit && /* @__PURE__ */ H(E, {
+											align: "right",
+											children: /* @__PURE__ */ H(r, {
+												variant: "ghost",
+												size: "icon-xs",
+												"aria-label": `Remove ${e.character.name}`,
+												onClick: () => w.mutate({
+													path: `/fats/${e.id}`,
+													method: "delete",
+													msg: `Removed ${e.character.name}`
+												}),
+												children: /* @__PURE__ */ H(J, {})
+											})
+										})
+									] }, e.id)) })] })
+								] })
+							]
+						}), /* @__PURE__ */ U("div", {
+							className: "space-y-6",
+							children: [
+								h.can_edit && /* @__PURE__ */ H(it, {
+									data: h,
+									live: D,
+									onNew: () => b("round")
+								}),
+								h.can_edit && h.tracking_info && /* @__PURE__ */ H(rt, {
+									data: h,
+									live: D,
+									busy: w.isPending,
+									onAct: (e) => w.mutate(e)
+								}),
+								h.can_edit && h.link && /* @__PURE__ */ H(at, {
+									data: h,
+									live: D,
+									onAct: (e) => w.mutate(e)
+								}),
+								h.ships.length > 0 && /* @__PURE__ */ U(i, { children: [/* @__PURE__ */ H(o, { title: "Ships" }), /* @__PURE__ */ H("ul", {
+									className: "divide-y divide-border",
+									children: h.ships.map((e) => /* @__PURE__ */ U("li", {
+										className: "flex items-center justify-between px-card py-2 text-sm",
+										children: [/* @__PURE__ */ H("span", { children: e.name }), /* @__PURE__ */ H("span", {
+											className: "font-mono tabular-nums text-muted",
+											children: e.count
+										})]
+									}, e.name))
+								})] })
+							]
+						})]
+					}),
+					/* @__PURE__ */ H(s, {
+						open: y === "end",
+						onOpenChange: (e) => !e && b(null),
+						title: `End ${h.name}?`,
+						description: "Tracking stops and the FAT link closes. You can still add or remove pilots afterwards from here.",
+						confirmLabel: /* @__PURE__ */ U(V, { children: [/* @__PURE__ */ H(oe, {}), " End fleet"] }),
+						onConfirm: () => w.mutateAsync({
+							path: "/end",
+							msg: "Fleet ended"
+						})
+					}),
+					/* @__PURE__ */ H(s, {
+						open: y === "round",
+						onOpenChange: (e) => !e && b(null),
+						title: `Start FAT round ${h.round + 1}?`,
+						description: h.tracking ? "Everyone in the in-game fleet gets another FAT now, and so does anyone who joins during this round." : "Pilots can get another FAT from the FAT link, or you add them.",
+						confirmLabel: /* @__PURE__ */ U(V, { children: [
+							/* @__PURE__ */ H(q, {}),
+							" Start round ",
+							h.round + 1
+						] }),
+						onConfirm: () => w.mutateAsync({
+							path: "/rounds",
+							msg: `FAT round ${h.round + 1} started`
+						})
+					}),
+					/* @__PURE__ */ H(s, {
+						open: y === "delete",
+						onOpenChange: (e) => !e && b(null),
+						danger: !0,
+						title: `Delete ${h.name}?`,
+						description: `Its ${h.fat_count} FATs are deleted too, which lowers everyone's attendance.`,
+						confirmLabel: /* @__PURE__ */ U(V, { children: [/* @__PURE__ */ H(J, {}), " Delete"] }),
+						onConfirm: () => T.mutateAsync()
+					})
+				] });
+			}
 		}
 	],
 	widgets: [{
 		id: "my-fats",
 		title: "Fleets",
-		Component: Ce,
+		Component: 
+		// src/index.tsx
+		function() {
+			let { data: e, isLoading: t } = F({
+				queryKey: ["fleets", "me"],
+				queryFn: () => A.get(`${Z}/me`)
+			});
+			if (t) return /* @__PURE__ */ H(_, { className: "h-16" });
+			if (!e) return null;
+			let r = e.fleets[0];
+			return /* @__PURE__ */ H(L, {
+				to: "/p/fleets",
+				className: "block",
+				children: /* @__PURE__ */ U("div", {
+					className: "flex items-end justify-between gap-6",
+					children: [/* @__PURE__ */ U("div", { children: [
+						/* @__PURE__ */ H("div", {
+							className: "text-xs text-muted",
+							children: "Fleets in the last 30 days"
+						}),
+						/* @__PURE__ */ H("div", {
+							className: "mt-1 font-mono text-3xl font-semibold tabular-nums",
+							children: e.counts.days_30
+						}),
+						/* @__PURE__ */ H("div", {
+							className: "truncate text-xs text-subtle",
+							children: r ? `Last: ${r.name}, ${M(r.started_at)}` : "No FATs yet"
+						})
+					] }), /* @__PURE__ */ U(n, {
+						tone: "accent",
+						children: [e.counts.all, " all time"]
+					})]
+				})
+			});
+		},
 		size: "sm",
 		order: 35
 	}]
 });
-//#endregion
-export { we as default };
+export { st as default };
 
-export const classes = ["!data","!o","!q","!type","-mt-2","@conduit/sdk","@tanstack/react-query","a","about","accent","accent-accent","act","action","actions","active","add","added","adding","afterwards","again","align","all","allowed","already","alt","and","animate-pulse","another","any","anyone","are","aria-label","as","at","attendance","attended","autoFocus","background","be","below","bg-accent","bg-hover","bg-success","bg-transparent","block","body","boolean","border","border-accent/50","border-b","border-border","border-l-2","border-t","boss","busy","but","by","by_type_30","can","canManage","can_edit","can_manage","can_motd","can_run","can_track","candidates","character","characters","chars","chat","checkbox","checked","children","chosen","cid","className","closed","code","color","confirmLabel","const","count","counts","create","current","currentColor","cursor-pointer","cx","cy","danger","data","days","days_30","days_90","default","defaultValue","defense","del","delete","deleted","description","disabled","divide-border","divide-y","does","doesn","dot","dq","during","each","edit","else","enabled","end","ended","ended_at","ends","error","esi","every","everyone","exist","expires_at","export","extends","eyebrow","false","far","fat_count","fats","fc","fc-characters","few","fill","fleet","fleetId","fleet_type","fleets","flew","flex","flex-1","flex-wrap","fly","font-medium","font-mono","font-semibold","footer","for","from","function","gap-1","gap-2","gap-2.5","gap-3","gap-4","gap-6","get","gets","ghost","got","grant","granted","grid","group","h-1.5","h-16","h-28","h-40","h-80","h-9","h-96","h-fit","h-full","hand","has","have","haven","height","here","hint","hour","hours","hover:bg-hover","hover:text-text","href","icon","icon-xs","icons","id","ids","if","import","in","in-game","info","inline","inline-flex","instead","interactive","interface","is","isLoading","isPending","isn","it","items","items-center","items-end","its","itself","joins","justify-between","key","label","last","last_at","lasted","least","length","lg","link","link_minutes","live","loading","log","long","lowers","m-card","m12","m13.41","m7","main","manage_fleets","manual","matches","max","max-w-sm","max-w-xl","max-w-xs","me","member","members","method","min","min-w-0","min-w-40","mine","minute","minutes","missing","ml-2","more","motd","motd_error","msg","mt-1","mt-2","must","mutationFn","mx-auto","my","my-fats","n","name","navigate","neutral","new","none","not","notes","now","null","number","o7","of","often","on","onAct","onAdded","onChange","onCheckedChange","onClick","onClose","onConfirm","onError","onFocus","onNew","onOpenChange","onSuccess","once","one","only","op","opacity-60","open","options","or","order","out","over","overview","own","p-card","page","paste","patch","path","per","period","pick","picked","picks","pills","pilot","pilots","ping","pl-3","placeholder","placeholderData","plugin","portrait","post","primary","px-2","px-3","px-card","py-1","py-2","py-2.5","py-3","qc","queryFn","queryKey","react","react-router","read","readOnly","reads","recent","refetchInterval","refresh","register","registered","remove","removing","require","rest","retry","return","right","rotate-45","round","round_started_at","rounded-full","rounds","routes","rows","rule","rx","ry","s","see","seen","select","server","set","setChar","setColor","setConfirm","setCreating","setDays","setDq","setForm","setMotd","setName","setPicked","setQ","setType","share","ship","ships","show","since","site","size","size-2","size-2.5","size-3","size-3.5","size-4","size-5","sm","sm:grid-cols-3","sm:grid-cols-[1fr_200px]","so","space-y-1","space-y-3","space-y-4","space-y-6","src","start","started","started_at","starting","stats","stays","still","stopped","stops","string","stroke","strokeLinecap","strokeLinejoin","strokeWidth","style","subtle","success","system","t","tabular-nums","taken","takes","text","text-3xl","text-center","text-muted","text-right","text-sm","text-subtle","text-success-fg","text-warning-fg","text-xs","than","that","the","their","them","they","this","ticked","time","timeAgo","title","to","toast","toggle","tone","towards","track","track_character","trackable","tracked","tracked_only","tracking","tracking_info","tracks","true","truncate","type","types","undefined","under","unknown","until","up","update","updated","url","use","useNavigate","useOverview","useParams","useQuery","useQueryClient","useState","used","user_id","value","variables","variant","via","viewBox","void","w-1/3","w-10","w-44","w-64","w-8","w-full","warning","weren","when","which","whitespace-nowrap","whitespace-pre-line","who","widgets","width","with","within","xl:grid-cols-[1fr_320px]","xl:grid-cols-[1fr_360px]","xs","year","yet","you","your"];
+export const classes = ["!data","!o","!q","!type","-mt-2","@conduit/sdk","@tanstack/react-query","a","about","accent","accent-accent","act","action","actions","active","add","added","adding","afterwards","again","align","all","allowed","already","alt","and","animate-pulse","another","any","anyone","are","aria-label","as","at","attendance","attended","autoFocus","background","be","below","bg-accent","bg-hover","bg-success","bg-transparent","block","body","boolean","border","border-accent/50","border-b","border-border","border-l-2","border-t","boss","busy","but","by","by_type_30","can","canManage","can_edit","can_manage","can_motd","can_run","can_track","candidates","character","characters","chars","chat","checkbox","checked","children","chosen","cid","className","closed","code","color","confirmLabel","const","count","counts","create","current","currentColor","cursor-pointer","cx","cy","danger","data","days","days_30","days_90","default","defaultValue","defense","del","delete","deleted","description","disabled","divide-border","divide-y","does","doesn","dot","dq","during","each","edit","else","enabled","end","ended","ended_at","ends","error","esi","every","everyone","exist","expires_at","export","extends","eyebrow","false","far","fat_count","fats","fc","fc-characters","few","fill","fleet","fleetId","fleet_type","fleets","flew","flex","flex-1","flex-wrap","fly","font-medium","font-mono","font-semibold","footer","for","from","function","gap-1","gap-2","gap-2.5","gap-3","gap-4","gap-6","get","gets","ghost","got","grant","granted","grid","group","h-1.5","h-16","h-28","h-40","h-80","h-9","h-96","h-fit","h-full","hand","has","have","haven","height","here","hint","hour","hours","hover:bg-hover","hover:text-text","href","icon","icon-xs","icons","id","ids","if","import","in","in-game","info","inline","inline-flex","instead","interactive","interface","is","isLoading","isPending","isn","it","items","items-center","items-end","its","itself","joins","justify-between","key","label","last","last_at","lasted","least","length","lg","link","link_minutes","live","loading","log","long","lowers","m-card","m12","m13.41","m7","main","manage_fleets","manual","matches","max","max-w-sm","max-w-xl","max-w-xs","me","member","member_hidden","members","method","min","min-w-0","min-w-40","mine","minute","minutes","missing","ml-2","more","motd","motd_error","msg","mt-1","mt-2","must","mutationFn","mx-auto","my","my-fats","n","name","navigate","neutral","new","none","not","notes","now","null","number","o7","of","often","on","onAct","onAdded","onChange","onCheckedChange","onClick","onClose","onConfirm","onError","onFocus","onNew","onOpenChange","onSuccess","once","one","only","op","opacity-60","open","options","or","order","out","over","overview","own","p-card","page","paste","patch","path","per","period","pick","picked","picks","pills","pilot","pilots","ping","pl-3","placeholder","placeholderData","plugin","portrait","post","primary","px-2","px-3","px-card","py-1","py-2","py-2.5","py-3","qc","queryFn","queryKey","react","react-router","read","readOnly","reads","recent","refetchInterval","refresh","register","registered","remove","removing","require","rest","retry","return","right","rotate-45","round","round_started_at","rounded-full","rounds","routes","rows","rule","rx","ry","s","see","seen","select","server","set","setChar","setColor","setConfirm","setCreating","setDays","setDq","setForm","setMotd","setName","setPicked","setQ","setType","share","ship","ships","show","since","site","size","size-2","size-2.5","size-3","size-3.5","size-4","size-5","sm","sm:grid-cols-3","sm:grid-cols-[1fr_200px]","so","space-y-1","space-y-3","space-y-4","space-y-6","src","start","started","started_at","starting","stats","stays","still","stopped","stops","string","stroke","strokeLinecap","strokeLinejoin","strokeWidth","style","subtle","success","system","t","tabular-nums","taken","takes","text","text-3xl","text-center","text-muted","text-right","text-sm","text-subtle","text-success-fg","text-warning-fg","text-xs","than","that","the","their","them","they","this","ticked","time","timeAgo","title","to","toast","toggle","told","tone","towards","track","track_character","trackable","tracked","tracked_only","tracking","tracking_info","tracks","true","truncate","type","types","undefined","under","unknown","until","up","update","updated","url","use","useNavigate","useOverview","useParams","useQuery","useQueryClient","useState","used","user_id","value","variables","variant","via","viewBox","viewer","void","w-1/3","w-10","w-44","w-64","w-8","w-full","warning","weren","when","which","whitespace-nowrap","whitespace-pre-line","who","whose","widgets","width","with","within","xl:grid-cols-[1fr_320px]","xl:grid-cols-[1fr_360px]","xs","year","yet","you","your"];

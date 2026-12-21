@@ -4,6 +4,8 @@ Quotes made here never belong to an account (even when the visitor is signed in)
 quotes in a member's name.
 """
 
+import ipaddress
+
 from django.core.cache import cache
 from ninja import Router, Schema
 from ninja.errors import HttpError
@@ -15,10 +17,13 @@ from . import services
 from .models import BuybackSettings, Program, Quote
 
 router = Router(tags=["buyback (public)"])
-#: Quotes per visitor (by IP address) in ``WINDOW`` seconds.
+#: Quotes per visitor in ``WINDOW`` seconds. A visitor is an IPv4 address or an IPv6 /64 (what one home or server gets,
+#: so a single machine can't count as millions of visitors).
 QUOTE_LIMIT = 30
-#: And from all visitors together: many addresses can't add up to more work and stored quotes than this.
-GLOBAL_LIMIT = 200
+#: Quotes kept (with a tracking number) for all visitors together in ``WINDOW`` seconds. Past it the calculator still
+#: prices pastes (stored prices only, so cheap), it just doesn't keep them: a few addresses can't lock everyone out, and
+#: many can't fill the database.
+GLOBAL_LIMIT = 600
 WINDOW = 600
 #: Far more than the lines a public quote takes (``pricing.PUBLIC_MAX_LINES``) could need.
 MAX_PASTE = 40_000
@@ -47,30 +52,40 @@ class QuoteIn(Schema):
     text: str = Field(max_length=MAX_PASTE)
 
 
-def _used(key: str) -> int:
-    cache.add(key, 0, timeout=WINDOW)
+STORED_KEY = "buyback:public-quotes:stored"
+
+
+def visitor(request) -> str:
+    """Who is asking, for the limit: the IPv4 address, or the /64 network of an IPv6 address."""
+    ip = client_ip(request) or "unknown"
     try:
-        return cache.incr(key)
-    except ValueError:  # expired between add and incr
-        cache.set(key, 1, timeout=WINDOW)
-        return 1
+        addr = ipaddress.ip_address(ip)
+    except ValueError:
+        return ip
+    if addr.version == 6:
+        if addr.ipv4_mapped:
+            return str(addr.ipv4_mapped)
+        return str(ipaddress.ip_network(f"{addr}/64", strict=False))
+    return str(addr)
 
 
 def _count(request) -> None:
-    if _used(f"buyback:public-quotes:{client_ip(request) or 'unknown'}") > QUOTE_LIMIT:
+    if services.count_use(f"buyback:public-quotes:{visitor(request)}", WINDOW) > QUOTE_LIMIT:
         raise HttpError(429, "Too many quotes; wait a few minutes")
-    if _used("buyback:public-quotes:everyone") > GLOBAL_LIMIT:
-        raise HttpError(429, "The calculator is busy; try again in a few minutes")
 
 
 @router.post("/programs/{program_id}/quote")
 def make_quote(request, program_id: int, payload: QuoteIn):
     p = _public(program_id)
     _count(request)
+    store = (cache.get(STORED_KEY) or 0) < GLOBAL_LIMIT
     try:
-        return services.quote(p, payload.text, user=None, public=True)
+        out = services.quote(p, payload.text, user=None, public=True, store=store)
     except services.BuybackError as exc:
         raise HttpError(exc.status, str(exc)) from None
+    if out.get("quote"):
+        services.count_use(STORED_KEY, WINDOW)
+    return out
 
 
 @router.get("/quotes/{tracking_number}")

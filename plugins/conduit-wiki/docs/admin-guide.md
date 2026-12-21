@@ -99,8 +99,10 @@ revision, so nothing is lost. Editors cannot restore locked pages.
 
 - Public pages are listed at `/public/p/wiki` and readable at `/public/p/wiki/<address>` without signing in.
 - They do not show who wrote or edited them.
-- On every page, public or not, only images from the site itself load. Images from other sites become a link, so
-  an outside image cannot track who reads the page (anyone who can edit could otherwise collect readers' addresses).
+- On every page, public or not, only images uploaded to the site (addresses starting `/api/core/images/`, the ones
+  Administration uploads) load. Any other address becomes a link: an outside image could track who reads the page
+  (anyone who can edit could otherwise collect readers' addresses), and another address on the site would be called
+  by every reader's browser in their name.
 - Guests (the public state) get only the public pages.
 - **Public** and **Who sees it** are separate. A page limited to some states and groups but marked public can still be
   read by anyone at its public address.
@@ -156,5 +158,5 @@ The plugin has no scheduled jobs.
 | "That page is too long" | The text is over 200,000 characters. Split it into sub-pages. |
 | The address got `-2` added | Another page already uses that address. Pick a different one. |
 | A `[[Page Title]]` link goes nowhere | No page has that title's address yet. Write it, or fix the link. |
-| A page shows a link instead of an image | Only images from the site itself load; images hosted elsewhere become a link (since 1.0.2 on members' pages too). |
+| A page shows a link instead of an image | Only images uploaded to the site load; any other address becomes a link (since 1.0.3; before, any address on the site loaded). |
 | A restricted page's edits do not reach a webhook | Pick the `_restricted` events for that webhook by name. |
