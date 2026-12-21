@@ -1,6 +1,6 @@
 [project]
 name = "conduit-sigs"
-version = "1.0.1"
+version = "1.0.2"
 description = "SIGs: special interest groups open to the coalition, requests reviewed by several vetters with automatic checks, vouches, stage groups for Discord access, probation and re-vetting."
 authors = [{ name = "EvE Conduit" }]
 requires-python = ">=3.12"

@@ -108,6 +108,22 @@ def test_parse_formats():
     ]
 
 
+def test_very_long_lines_are_not_read(program, client):
+    """The paste patterns backtrack quadratically: a 40,000-character line took seconds per pattern, from the public
+    calculator without an account. Such lines come back as unknown, at once, and a huge number is no error."""
+    import time
+
+    started = time.monotonic()
+    rows = pricing.parse("a" + " " * 39_000 + "a\n" + "Tritanium " + "9" * 5000 + "\nTritanium 5")
+    assert time.monotonic() - started < 1
+    assert [r.quantity for r in rows] == [1, 1, 5] and rows[0].name.endswith("…") and rows[1].name.startswith("Tritanium 99")
+    program.public = True
+    program.save()
+    resp = client.post(f"/api/public/p/buyback/programs/{program.pk}/quote", {"text": "Tritanium " + "9" * 5000},
+                       content_type="application/json")
+    assert resp.status_code == 200 and resp.json()["quote"] is None
+
+
 def test_unknown_and_duplicate_lines(program):
     r = appraise(program, "Tritanium 100\ntritanium 50\nNo Such Thing 4")
     assert line(r, TRITANIUM)["quantity"] == 150

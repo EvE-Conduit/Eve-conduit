@@ -25,7 +25,7 @@ from conduit.notify.services import notify, users_with_perm
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
 from django.db import transaction
-from django.db.models import Q
+from django.db.models import F, Q
 from django.utils import timezone
 
 from . import requirements as reqs
@@ -74,12 +74,29 @@ def vetter_programs(user):
     return Program.objects.filter(vetter_group__in=user.groups.all())
 
 
+#: The event of the message that records an invited candidate taking part in their request (see ``took_part``).
+TOOK_PART = "took_part"
+
+
 def vetter_can_view(user, character) -> bool:
-    """Plugin.sheet_access: a program's vetters may read a candidate's sheets while their request in it is open."""
+    """Plugin.sheet_access: a program's vetters may read a candidate's sheets while their request in it is open.
+
+    A request a vetter opened for someone (an invite) only counts once the candidate has taken part in it (saved
+    their answers or written to the vetters): otherwise any vetter could read anyone's sheets in the coalition, our
+    own members' included, just by opening a request for them."""
     if character.user_id is None or character.user_id == user.pk:
         return False
-    return Request.objects.filter(user_id=character.user_id, status__in=Request.OPEN_STATES,
-                                  program__in=vetter_programs(user)).exists()
+    return (Request.objects.filter(user_id=character.user_id, status__in=Request.OPEN_STATES, program__in=vetter_programs(user))
+            .filter(Q(opened_by__isnull=True) | Q(messages__author_id=F("user_id"))).exists())
+
+
+def took_part(req: Request, user) -> None:
+    """The candidate of an invited request took part in it, so its vetters may now open their sheets (the request
+    page told them so). Recorded once, as a message on the request."""
+    if req.opened_by_id is None or req.user_id != user.pk or req.messages.filter(author_id=user.pk).exists():
+        return
+    Message.objects.create(request=req, author=user, text="Took part in the request (the vetters may now open the "
+                           "character sheets)", event=TOOK_PART)
 
 
 def membership(user, program: Program) -> Membership | None:
@@ -271,6 +288,11 @@ def save_program(program: Program | None, data: dict, by, request=None) -> Progr
     if vetter_group.pk in picked:
         raise SigError("The vetter group can't also be a stage group")
     _check_admin_groups(stage.values(), by)
+    for g in stage.values():
+        profile = _profile(g) if g is not None else None
+        if profile is not None and profile.joinable:
+            raise SigError(f"{g.name} lets anyone allowed join it themselves, which would skip vetting. "
+                           "Set it so people can't join it on their own first")
     # Groups already on the program stay when someone changes something else; only newly set ones are checked.
     new = [g for f, g in stage.items() if g is not None and (program is None or getattr(program, f"{f}_id") != g.pk)]
     _check_new_groups(new, by)
@@ -564,6 +586,7 @@ def save_answers(req: Request, user, answers) -> Request:
         raise SigError("This request is closed")
     req.answers = clean_answers(req.program, answers)
     req.save(update_fields=["answers", "updated_at"])
+    took_part(req, user)
     return req
 
 
@@ -1174,8 +1197,10 @@ def _discord_servers(user, program: Program) -> list[dict]:
 def join_state(program: Program, user) -> dict:
     """What /p/sigs/join/<slug> shows: their open request, "You're in", why they can't ask, or the form with the
     requirements checklist (sending only works once every requirement passes)."""
-    out = {"program": {**program_public(program), "id": program.pk, "questions": program.questions,
-                       "esi_scopes": program.esi_scopes, "requirements": reqs.describe(program.requirements)}}
+    # Anyone with an EVE character can sign in here, so requirements a program keeps off its public page are only
+    # given to people who may ask (they see them as their checklist anyway) or are already in it.
+    public = {**program_public(program), "id": program.pk, "questions": program.questions, "esi_scopes": program.esi_scopes}
+    out = {"program": {**public, "requirements": reqs.describe(program.requirements)}}
     req = open_request(user, program)
     m = membership(user, program)
     if req is not None and req.kind == Request.Kind.NEW:
@@ -1184,7 +1209,7 @@ def join_state(program: Program, user) -> dict:
         return {**out, "state": "member", "membership": membership_out(m), "discord_servers": _discord_servers(user, program)}
     refusal = ask_refusal(program, user)
     if refusal:
-        return {**out, "state": "not_eligible", "reason": refusal}
+        return {"program": public, "state": "not_eligible", "reason": refusal}
     if program.requirements:
         reqs.queue_warm(user)
     checklist = reqs.checklist(user, program.requirements)

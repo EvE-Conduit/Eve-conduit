@@ -7,7 +7,7 @@ from conduit.plugins import NavItem, Plugin
 class SigsPlugin(Plugin):
     id = "sigs"
     name = "SIGs"
-    version = "1.0.1"
+    version = "1.0.2"
     description = ("Special interest groups open to the coalition: requests reviewed by several vetters with automatic "
                    "checks and vouches, stage groups that move people through Discord access, probation and re-vetting.")
     author = "EvE Conduit"

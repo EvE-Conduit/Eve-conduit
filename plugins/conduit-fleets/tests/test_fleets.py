@@ -254,6 +254,19 @@ def test_fat_lines_go_below_the_fcs_motd():
     assert services.with_fat_lines(moved, lines) == f"{FC_TEXT}<br><br><br>{lines}"
 
 
+def test_long_runs_of_breaks_in_the_motd_are_quick():
+    """The MOTD comes from the game: thousands of line breaks before (or after) other text mustn't take seconds each
+    minute (the old end-anchored regex was quadratic)."""
+    import time
+
+    lines = "<b>--- FATs by EvE Conduit ---</b><br>1 pilot so far"
+    started = time.monotonic()
+    many = "<br>" * 50000 + "x"
+    assert services.with_fat_lines(many + "<br>" + lines, lines) == f"{many}<br><br><br>{lines}"
+    assert services.with_fat_lines("x" + "<br> " * 50000 + "<br>" + lines, lines) == f"x<br><br><br>{lines}"
+    assert time.monotonic() - started < 2
+
+
 def test_tracking_adds_fat_counts_to_the_motd(people, esi, api_client):
     esi.motd = FC_TEXT
     esi.members = [{"character_id": 90000002, "ship_type_id": 587, "solar_system_id": 30000142}]

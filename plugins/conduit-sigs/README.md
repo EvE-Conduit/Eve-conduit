@@ -26,8 +26,7 @@ automatic checks and vouches, and stage groups move them through Discord access 
   abstain with private notes. Nobody votes on their own request or on an account that has shared a character with
   theirs.
 - **Leaving the coalition** (the main character's alliance or corp leaves the list) takes them out of every stage
-  group within 30 minutes, or at once on a main change, state change or character move, which takes their Discord
-  roles away. A safety brake holds a run that would take out too many at once until a manager confirms.
+  group within 30 minutes, or at once on a main change or character move, which takes their Discord roles away. A safety brake holds a run that would take out too many at once until a manager confirms.
 - **Group rules**: "Vetted for SIG", "Days in alliance" and "Character age", for smart groups, Mumble and
   TeamSpeak too.
 - **Events** `sigs.requested` (can ping Discord), `sigs.decided`, `sigs.revet_due`, only sent to webhooks that pick

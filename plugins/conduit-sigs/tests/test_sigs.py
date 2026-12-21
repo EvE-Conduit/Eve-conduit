@@ -360,6 +360,28 @@ def test_safety_brake_holds_and_is_confirmed(world, api_client):
     assert api_client.call("post", f"/api/p/sigs/batches/{batch.pk}/confirm").status_code == 400
 
 
+def test_state_changes_wait_for_the_brake(world, django_capture_on_commit_callbacks):
+    """A corp dropping out of the alliance changes each member's state one by one (the core's affiliation update):
+    reacting to each of those would take them all out past the safety brake."""
+    program = world["program"]
+    people = []
+    for i in range(6):
+        u = make_user(90006300 + i, f"Friend {i}", corporation=world["corp_friends"])
+        u.groups.add(world["groups"]["Blops Vetted"])
+        Membership.objects.create(program=program, user=u, stage="vetted", since=timezone.now())
+        people.append(u)
+    for i in range(4):
+        u = make_user(90006400 + i, f"Ours {i}", corporation=world["corp_ours"])
+        Membership.objects.create(program=program, user=u, stage="vetted", since=timezone.now())
+    Character.objects.filter(corporation=world["corp_friends"]).update(alliance=world["strangers"])
+    with django_capture_on_commit_callbacks(execute=True):
+        for u in people:
+            bus.emit("user.state_changed", user_id=u.pk, user=u.display_name, old_state="Member", new_state=None)
+    assert Membership.objects.filter(stage="ended").count() == 0
+    assert people[0].groups.filter(name="Blops Vetted").exists()
+    assert services.check_coalition() == {"removed": 0, "held": 6}
+
+
 def test_a_held_batch_is_dropped_when_they_come_back(world):
     program = world["program"]
     for i in range(5):
@@ -440,6 +462,20 @@ def test_only_administrators_put_admin_groups_on_a_program(world, api_client):
     api_client.force_login(manager)
     resp = api_client.call("post", "/api/p/sigs/programs", _body(world, vetted_group=admins.pk))
     assert resp.status_code == 403 and "administrator" in resp.json()["detail"]
+
+
+def test_a_stage_group_anyone_may_join_is_refused(world, api_client):
+    """Otherwise people could join the Vetted group themselves and skip vetting (and reach the SIG server)."""
+    manager = _manager(world)
+    profile = GroupProfile.objects.get(group=world["groups"]["Blops Vetted"])
+    profile.join_mode = GroupProfile.JoinMode.OPEN
+    profile.save()
+    api_client.force_login(manager)
+    resp = api_client.call("post", "/api/p/sigs/programs", _body(world))
+    assert resp.status_code == 400 and "skip vetting" in resp.json()["detail"]
+    profile.join_mode = GroupProfile.JoinMode.CLOSED
+    profile.save()
+    assert api_client.call("post", "/api/p/sigs/programs", _body(world)).status_code == 200
 
 
 def test_requirements_whitelist(world, api_client):
@@ -614,6 +650,23 @@ def test_public_requirements_toggle(world, client):
     assert client.get("/api/public/p/sigs/program/blops").json()["requirements"] is None
 
 
+def test_hidden_requirements_stay_hidden_from_people_who_may_not_ask(world, api_client):
+    program = world["program"]
+    program.requirements = {"match": "all", "rules": [{"type": "sigs_character_age", "params": {"days": 365, "scope": "main"}, "negate": False}]}
+    program.show_requirements_public = False
+    program.save()
+    # Anyone with an EVE character can sign in: a pilot outside the coalition mustn't learn them from the join page.
+    hostile = perms(make_user(90008000, "Hostile Pilot", corporation=world["corp_strangers"], member=False), "request")
+    api_client.force_login(hostile)
+    out = api_client.call("get", "/api/p/sigs/join/blops").json()
+    assert out["state"] == "not_eligible" and out["program"]["requirements"] is None
+    assert "365" not in str(out)
+    # Someone who may ask sees them, as their checklist.
+    api_client.force_login(world["candidate"])
+    out = api_client.call("get", "/api/p/sigs/join/blops").json()
+    assert out["state"] == "form" and "365 days" in out["program"]["requirements"]
+
+
 def test_public_lookups_are_rate_limited(world, client):
     from conduit_sigs import public_api
 
@@ -641,6 +694,30 @@ def test_invite_only(world, api_client):
     mine = api_client.call("get", f"/api/p/sigs/requests/{out['id']}").json()
     assert mine["needs_answers"] is True and "opened_by" not in mine
     assert api_client.call("put", f"/api/p/sigs/requests/{out['id']}/answers", {"answers": answers()}).json()["needs_answers"] is False
+
+
+def test_an_invite_opens_no_sheets_until_the_candidate_takes_part(world, api_client):
+    """A vetter could otherwise read anyone's sheets in the coalition (our own members' too) by opening a request
+    for them."""
+    program, vera = world["program"], world["vetters"][0]
+    member = make_user(90008100, "Our Director", corporation=world["corp_ours"])
+    char = member.main_character
+    req = services.invite(program, member, vera)
+    assert req.is_open and not can_view(vera, char)
+    services.save_answers(req, member, answers())
+    assert can_view(vera, char)
+    assert req.messages.filter(author=member, event=services.TOOK_PART).count() == 1
+    services.save_answers(req, member, answers())
+    assert req.messages.filter(author=member).count() == 1
+    # Writing to the vetters counts too.
+    other = make_user(90008101, "Our Pilot", corporation=world["corp_ours"])
+    req2 = services.invite(program, other, vera)
+    assert not can_view(vera, other.main_character)
+    services.message(req2, other, "Happy to be vetted", False)
+    assert can_view(vera, other.main_character)
+    # A request they asked for themselves opens them at once, as before.
+    services.ask(world["candidate"], program, answers())
+    assert can_view(vera, world["candidate"].main_character)
 
 
 def test_group_rule_and_events_registered(world):

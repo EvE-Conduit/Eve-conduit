@@ -20,6 +20,8 @@ and channels. It has nothing to do with joining our corporation: that is Recruit
 
 Before you send it, the page tells you what the vetters may see: **while your request is open, the SIG's vetters
 can open the character sheets of every character on your account.** That stops as soon as the request is decided.
+If the vetters opened a request for you (an invite), they can open your sheets only once you save your answers or
+write to them.
 
 You can't ask when:
 - your main character's alliance or corporation isn't on the SIG's list (the page says so, and shows no form);

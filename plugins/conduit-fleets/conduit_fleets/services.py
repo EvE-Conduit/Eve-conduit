@@ -49,8 +49,7 @@ MOTD_COLOR = "#ff00ff00"
 #: Empty lines between the FC's MOTD and the FAT lines.
 MOTD_GAP = 2
 _BR = re.compile(r"<br\s*/?>", re.I)
-#: Line breaks at the end of the kept MOTD (the gap we added), possibly followed by closing tags the client moved.
-_TRAILING_BR = re.compile(r"(?:<br\s*/?>\s*)+((?:</[^>]+>\s*)*)$", re.I)
+_CLOSING_TAG = re.compile(r"</[^<>]+>")
 _TAG = re.compile(r"<[^>]*>")
 DEFAULT_TYPES = (("CTA", "#f43f5e"), ("Stratop", "#fb923c"), ("Roam", "#22d3ee"), ("Home defense", "#34d399"), ("Mining", "#a78bfa"))
 
@@ -224,6 +223,44 @@ def motd_lines(fleet: Fleet) -> str:
     return f'<font color="{MOTD_COLOR}">' + "<br>".join(lines) + "</font>"
 
 
+def _strip_trailing_breaks(motd: str) -> str:
+    """``motd`` without the line breaks at its end (the gap we added), keeping closing tags the client moved in among
+    them. Walks back from the end once: the MOTD comes from the game, and a regex anchored at the end took quadratic
+    time on a long run of breaks."""
+    tail = []  # (kind, text) from the end backwards: "br", "close" or "ws"
+    end = len(motd)
+    while end:
+        start = end
+        while start and motd[start - 1].isspace():
+            start -= 1
+        if start < end:
+            tail.append(("ws", motd[start:end]))
+            end = start
+            continue
+        if not motd.endswith(">", 0, end):
+            break
+        lt = motd.rfind("<", 0, end)
+        tag = motd[lt:end] if lt >= 0 else ""
+        if _BR.fullmatch(tag):
+            tail.append(("br", tag))
+        elif _CLOSING_TAG.fullmatch(tag):
+            tail.append(("close", tag))
+        else:
+            break
+        end = lt
+    tail.reverse()
+    first_br = next((i for i, (kind, _) in enumerate(tail) if kind == "br"), None)
+    if first_br is None:
+        return motd
+    kept = [text for _, text in tail[:first_br]]
+    # After the first break: closing tags stay, with the space after them; breaks and the space after them go.
+    for i in range(first_br, len(tail)):
+        kind, text = tail[i]
+        if kind == "close" or (kind == "ws" and tail[i - 1][0] == "close"):
+            kept.append(text)
+    return motd[:end] + "".join(kept)
+
+
 def with_fat_lines(motd: str, lines: str) -> str:
     """``motd`` with our old FAT lines (if any) replaced by ``lines`` at the bottom."""
     at = motd.find(MOTD_TAG)
@@ -231,8 +268,7 @@ def with_fat_lines(motd: str, lines: str) -> str:
         breaks = list(_BR.finditer(motd, 0, at))
         motd = motd[: breaks[-1].start()] if breaks else ""
         # Take our gap off too, or it would grow by one each time.
-        while (trimmed := _TRAILING_BR.sub(r"\1", motd)) != motd:
-            motd = trimmed
+        motd = _strip_trailing_breaks(motd)
     if not lines:
         return motd
     return motd + "<br>" * (MOTD_GAP + 1) + lines if _TAG.sub("", motd).strip() else lines

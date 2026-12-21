@@ -68,8 +68,9 @@ every coalition alliance.
   as leaving.
 - The core re-reads corp/alliance for every character every 30 minutes (`update_affiliations`). The plugin checks
   its members right after that (its own 30-minute task, a cheap database query), and straight away on
-  `user.state_changed`, `character.main_changed`, `character.moved` and `character.removed`. So someone who leaves
-  is out within about 30 minutes.
+  `character.main_changed`, `character.moved` and `character.removed`. Not on `user.state_changed`: the affiliation
+  update recomputes states one person at a time, so reacting to it would take a whole corp out one by one, past
+  the safety brake. So someone who leaves is out within about 30 minutes.
 - **Removing them:** they leave every stage group of that program (Candidate, Probation, Vetted). That fires
   `group.left`, which takes their Discord roles away at once (and, with Phase 2, their SIG server roles, or kicks
   them, as that server is set). Open requests end as `left_coalition`. Vetted status ends with the same reason.

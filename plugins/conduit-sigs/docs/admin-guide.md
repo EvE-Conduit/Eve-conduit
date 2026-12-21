@@ -63,8 +63,9 @@ reusable elsewhere.
 
 ### Leaving the coalition removes them
 
-Checked every 30 minutes (after the core's affiliation update) and at once on `user.state_changed`,
-`character.main_changed`, `character.moved` and `character.removed`. Someone whose main left the list leaves every
+Checked every 30 minutes (after the core's affiliation update) and at once on `character.main_changed`,
+`character.moved` and `character.removed`. State changes (and a corporation leaving an alliance) wait for the
+30-minute check, so the safety brake sees everyone who would go at once. Someone whose main left the list leaves every
 stage group (Discord roles go at once), open requests end as "left the coalition", vetted status ends, and both they
 and the vetters are told. It is in the audit log. Coming back doesn't put them back.
 
@@ -96,7 +97,8 @@ ended. A request shows the answers, the **checks panel** (Blacklist matches on e
 Spy Check findings, or "not scanned" for non-members since Spy Check only scans members; character count, oldest
 character, skill points, broken logins, corp changes in 12 months; Discord linked and on the server), the
 requirements, vouches, votes with private notes, characters, and earlier requests with why they ended. While it is
-open, the program's vetters may open the candidate's character sheets. Opening blacklist evidence is written to the
+open, the program's vetters may open the candidate's character sheets; for a request a vetter opened for someone, only
+once that person has taken part in it (saved their answers or written to the vetters). Opening blacklist evidence is written to the
 audit log; the entry reasons show only to people with `blacklist.view_blacklist`.
 
 Approved: enough approvals (and vouches) and no veto. A vetter can't vote on their own request, or on an account that

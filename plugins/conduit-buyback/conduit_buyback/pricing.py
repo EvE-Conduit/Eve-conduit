@@ -24,6 +24,9 @@ MAX_LINES = 1000
 #: Visitors without an account get a shorter paste: every line is work and a stored row someone else pays for.
 PUBLIC_MAX_LINES = 200
 MAX_QUANTITY = 2_000_000_000
+#: Longer than any line the game copies. Longer lines are only listed back, never matched against the patterns below,
+#: whose backtracking takes time that grows with the square of a line's length (a 40,000-character line: seconds).
+MAX_LINE_LENGTH = 500
 
 D0 = Decimal(0)
 D100 = Decimal(100)
@@ -76,6 +79,10 @@ def parse(text: str, max_lines: int = MAX_LINES) -> list[PastedLine]:
     for raw in text.splitlines()[:max_lines]:
         line = raw.strip().rstrip("*").strip()
         if not line:
+            continue
+        if len(raw) > MAX_LINE_LENGTH:
+            # Not an item: shown as an unknown name (the mark keeps it from matching one).
+            out.append(PastedLine(line[:60].strip() + "…", 1))
             continue
         if "\t" in raw:
             cells = [c.strip() for c in raw.split("\t")]
